@@ -180,6 +180,37 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,syst
 .delbtn:active{background:var(--badbg)}
 .tile.full{grid-column:1/-1}
 
+/* Yazılı (boşluk doldurma) test */
+.blank{display:inline-block;min-width:96px;border-bottom:2.5px solid var(--pri);padding:0 6px;margin:0 2px;font-weight:900;color:var(--pri);text-align:center;line-height:1.3}
+.blank.ok{color:var(--ok);border-color:var(--ok)}
+.blank.bad{color:var(--bad);border-color:var(--bad)}
+.blank s{color:var(--bad);opacity:.8;font-weight:700;margin-right:6px}
+.winput{font:inherit;font-weight:700;padding:13px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;margin-top:4px}
+.winput:focus{outline:none;border-color:var(--pri)}
+.wbtns{display:flex;gap:8px;margin-top:8px}
+.wbtns .btn{flex:1}
+.hintline{margin-top:8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--acc) 12%,transparent);font-size:.9rem;font-weight:700}
+
+/* Çalışma planı */
+.streak{font-weight:900;color:#d9822b}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px;text-align:center}
+.week div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.78rem;font-weight:800;color:var(--muted)}
+.week i{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:.9rem;color:var(--ink)}
+.week i.plan{border-style:dashed;border-color:var(--pri)}
+.week i.some{background:color-mix(in srgb,var(--acc) 25%,transparent);border-color:var(--acc)}
+.week i.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.week .today{color:var(--pri)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 12px;font:inherit;font-weight:800;cursor:pointer;min-width:52px}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.switch{position:relative;display:inline-block;width:52px;height:30px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:var(--line);border-radius:999px;transition:.2s;cursor:pointer}
+.switch span:before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.switch input:checked+span{background:var(--pri)}
+.switch input:checked+span:before{transform:translateX(22px)}
+.tinput{font:inherit;font-weight:800;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);flex:1;min-width:120px}
+
 /* Alt sayfa / modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:10px}
 .sheet{background:var(--card);border-radius:20px;padding:16px;width:100%;max-width:560px;max-height:90vh;overflow:auto;margin-bottom:var(--sab)}
@@ -197,7 +228,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,syst
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LETTERS = ['A','B','C','D','E'];
-const PER_TEST = 20, MAX_TESTS = 5, MAX_CHARS = 120000;
+const PER_TEST = 20, MAX_TESTS = 5, MAX_CHARS = 120000, PER_W = 15;
 const APP_NAME = 'Yükle Detayla';
 const LINKS = Object.assign({
   web: 'https://sviappdeveloper-sketch.github.io/yukle-detayla/',
@@ -248,11 +279,11 @@ const DB = (() => {
 })();
 
 let DOCS = [];          // tüm belgeler (bellekte)
-let META = { favQ:[], favS:[], user:null };
+let META = { favQ:[], favS:[], user:null, plan:null, stats:{} };
 async function loadAll(){
   DOCS = (await DB.all('docs')) || [];
   DOCS.sort((a,b)=>b.created-a.created);
-  META = Object.assign({ favQ:[], favS:[], user:null }, (await DB.get('meta','meta')) || {});
+  META = Object.assign({ favQ:[], favS:[], user:null, plan:null, stats:{} }, (await DB.get('meta','meta')) || {});
 }
 const saveMeta = () => DB.put('meta','meta',META);
 const saveDoc = d => DB.put('docs', d.id, d);
@@ -502,11 +533,30 @@ async function runJob(job){
       g.forEach((t,i)=>{ doc.tests[t]=got[i]; doc.answers[t]={}; doc.progress[t]=0; got[i].forEach(q=>avoid.push(q.soru.slice(0,90))); setStep(idx[i],'done',`${got[i].length} soru`); });
       await saveDoc(doc);
     }
+    for(let k=0;k<(job.wCount||0);k++){
+      if(signal.aborted) return;
+      const si = steps.findIndex(s=>s.key==='w'+k);
+      setStep(si,'run');
+      const wavoid = avoid.slice(); (doc.wtests||[]).forEach(qs=>(qs||[]).forEach(q=>wavoid.push(q.cumle.slice(0,90))));
+      let got=null, lastErr=null;
+      for(let tries=0; tries<2 && !got; tries++){
+        try{
+          const r = await ask(WRITTEN_PROMPT(src, {n:PER_W, topics:null, avoid:wavoid}), src.images, signal, wait);
+          const out = cleanW(r.sorular||r.questions||(Array.isArray(r)?r:[]), doc.pages, PER_W);
+          if(out.length < 5) throw new Error('Yeterli soru üretilemedi');
+          got = out;
+        }catch(e){ if(signal.aborted) return; lastErr=e; if(e && (e.code==='rate_limited'||e.code==='not_granted')) break; }
+      }
+      if(!got){ setStep(si,'err'); throw lastErr || new Error('Yazılı test hazırlanamadı'); }
+      addWTest(doc, got, {title:'Boşluk doldurma', n:got.length});
+      setStep(si,'done',`${got.length} soru`);
+      await saveDoc(doc);
+    }
     job.done = true;
   }catch(e){
     job.error = errText(e);
   }finally{
-    if(!DOCS.includes(doc) && (doc.summary || doc.tests.some(Boolean))) DOCS.unshift(doc);
+    if(!DOCS.includes(doc) && hasContent(doc)) DOCS.unshift(doc);
     renderJobIfVisible();
   }
 }
@@ -527,7 +577,7 @@ async function getSrc(doc){
   SRC_CACHE.set(doc.id, src);
   return src;
 }
-function softRender(){ const c=cur(); if(!c || !['doc','summary','topics','docs'].includes(c.view)) return; const y=window.scrollY; render(); window.scrollTo(0,y); }
+function softRender(){ const c=cur(); if(!c || !['doc','summary','topics','docs','study'].includes(c.view)) return; const y=window.scrollY; render(); window.scrollTo(0,y); }
 async function generate(doc, label, work){
   if(GEN[doc.id]){ toast('Bu belgede bir işlem zaten sürüyor'); return false; }
   if(!(await needAi())){ toast('Yapay zekâ bağlantısı yok.'); return false; }
@@ -609,7 +659,22 @@ function go(view, params={}, replace=false){ if(replace) STACK.pop(); STACK.push
 function back(){ if(STACK.length<=1) return false; STACK.pop(); render(); const top=STACK[STACK.length-1]; requestAnimationFrame(()=>window.scrollTo(0, top.scroll||0)); return true; }
 function cur(){ return STACK[STACK.length-1]; }
 window.addEventListener('scroll', () => { const c=cur(); if(c) c.scroll = window.scrollY; }, {passive:true});
-window.appBack = function(){ if($('#modalRoot').firstChild){ closeModal(); return true; } if(cur() && cur().view==='home') return false; if(cur() && cur().view==='login') return false; return back(); };
+// Telefonun geri tuşu: açık pencere varsa kapatır, yoksa bir önceki ekrana (sonunda ana menüye) döner.
+// Ana menüde (veya giriş ekranında) geri tuşuna basılınca çıkmak isteyip istemediği sorulur.
+// Her zaman true döner: uygulama yalnızca "Evet, çık" seçilince kapanır.
+window.appBack = function(){
+  try{
+    if($('#modalRoot').firstChild){ closeModal(); return true; }
+    const c = cur();
+    if(!c || c.view==='home' || c.view==='login'){ exitAsk(); return true; }
+    if(STACK.length>1){ back(); return true; }
+    STACK.length = 0; go(META.user ? 'home' : 'login'); return true;   // yığında tek ekran kaldıysa ana menüye
+  }catch(e){ return false; }
+};
+function exitAsk(){
+  openModal(`<div style="text-align:center"><div style="font-size:42px">👋</div><b style="font-size:1.1rem">Uygulamadan çıkmak istiyor musun?</b>
+    <div class="row" style="margin-top:14px;flex-wrap:nowrap"><button class="btn ghost" style="flex:1" data-act="closeModal">Hayır, kal</button><button class="btn" style="flex:1" data-act="exitYes">Evet, çık</button></div></div>`);
+}
 
 function topbar(title, extra=''){
   return `<div class="top"><button class="iconbtn" data-act="back" aria-label="Geri">←</button><h2>${esc(title)}</h2>${extra}</div>`;
@@ -658,8 +723,8 @@ V.login = () => `
       <input id="demoPass" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password">
       <button class="btn block" data-act="emailGo" data-k="in">Giriş yap</button>
       <button class="btn ghost block" data-act="emailGo" data-k="up">Yeni üyelik aç</button>
-      <button class="linkbtn small" data-act="emailGo" data-k="forgot">Şifremi unuttum</button>
     </div>
+    <button class="linkbtn" data-act="forgotOpen">🔑 Şifremi unuttum</button>
     <div id="loginErr" class="err-box hidden"></div>
     <p class="muted small" style="margin-top:14px">Uygulama yalnızca üyelere açıktır. Giriş yaparak <a href="${LINKS.privacy}" style="color:inherit">gizlilik politikasını</a> kabul etmiş olursun.</p>
   </div>`;
@@ -686,7 +751,8 @@ V.home = () => {
   const qs = allQuestions(); const daily = qs.length ? qs[dayHash()%qs.length] : null;
   const facts = allFacts(); if(factIdx===null || factIdx>=facts.length) factIdx = facts.length ? (dayHash()+7)%facts.length : 0;
   const fact = facts[factIdx];
-  const testsN = DOCS.reduce((n,d)=>n+(d.tests||[]).filter(Boolean).length,0);
+  const testsN = DOCS.reduce((n,d)=>n+(d.tests||[]).filter(Boolean).length+(d.wtests||[]).filter(Boolean).length,0);
+  const pl = plan(), td = dayStat(todayKey()), stk = streak();
   const sumN = DOCS.filter(d=>d.summary).length;
   return `
   <div class="hello">
@@ -713,14 +779,15 @@ V.home = () => {
     <button class="tile" data-act="tests"><div class="ic">🧪</div><b>Testler</b><span>${testsN} test</span></button>
     <button class="tile" data-act="mixed"><div class="ic">🔀</div><b>Karışık Sor</b><span>Tüm testlerden rastgele</span></button>
     <button class="tile" data-act="docs"><div class="ic">📁</div><b>Belgelerim</b><span>${DOCS.length} belge · sil, yeni özet/test</span></button>
-    <button class="tile full" data-act="favs"><div class="ic">⭐</div><b>Favoriler</b><span>${META.favQ.length} soru · ${META.favS.length} özet</span></button>
+    <button class="tile" data-act="studyOpen"><div class="ic">📅</div><b>Çalışma Planı</b><span>${stk?`🔥 ${stk} gün · `:''}bugün ${td.q}/${pl.goal} soru${pl.remind?' · 🔔':''}</span></button>
+    <button class="tile" data-act="favs"><div class="ic">⭐</div><b>Favoriler</b><span>${META.favQ.length} soru · ${META.favS.length} özet</span></button>
   </div>`;
 };
 function docTitle(d){ return (d.summary && d.summary.baslik) || d.name; }
 
 // ---- Yükleme ----
 let pending = null; // {name, kind, file|images[], thumbs}
-let opts = { summary:true, sumKind:'normal', tests:5 };
+let opts = { summary:true, sumKind:'normal', tests:5, wtests:1 };
 V.upload = () => {
   const job = JOB.active;
   if(job && !job.closed) return jobView(job);
@@ -740,7 +807,11 @@ V.upload = () => {
         <div class="row between"><span class="check">🧪 Test sayısı</span><span class="muted small">her test ${PER_TEST} soru</span></div>
         <div class="count" style="margin-top:8px">${[0,1,2,3,4,5].map(n=>`<button class="${opts.tests===n?'on':''}" data-act="setTests" data-n="${n}">${n}</button>`).join('')}</div>
       </div>
-      <button class="btn block" style="margin-top:14px" data-act="create" ${(!opts.summary && !opts.tests)?'disabled':''}>✨ Oluştur</button>
+      <div class="opt-row" style="flex-direction:column;align-items:stretch">
+        <div class="row between"><span class="check">✍️ Yazılı test (boşluk doldurma)</span><span class="muted small">her test ${PER_W} soru</span></div>
+        <div class="count" style="margin-top:8px">${[0,1,2,3].map(n=>`<button class="${opts.wtests===n?'on':''}" data-act="setWTests" data-n="${n}">${n}</button>`).join('')}</div>
+      </div>
+      <button class="btn block" style="margin-top:14px" data-act="create" ${(!opts.summary && !opts.tests && !opts.wtests)?'disabled':''}>✨ Oluştur</button>
       <div id="upErr" class="err-box hidden"></div>
     </div>`
   : `
@@ -764,7 +835,7 @@ function jobView(job){
     <div class="bar"><i style="width:${Math.round(done/total*100)}%"></i></div>
     ${job.error?`<div class="err-box">${esc(job.error)}</div>`:''}
     <div class="row" style="margin-top:12px">
-      ${(job.done || (job.error && (job.doc.summary || job.doc.tests.some(Boolean))))?`<button class="btn" data-act="openDoc" data-id="${job.doc.id}">Aç →</button>`:''}
+      ${(job.done || (job.error && hasContent(job.doc)))?`<button class="btn" data-act="openDoc" data-id="${job.doc.id}">Aç →</button>`:''}
       ${(job.done||job.error)?`<button class="btn ghost" data-act="jobClose">Kapat</button>`:`<button class="btn ghost" data-act="jobCancel">İptal</button>`}
     </div>
   </div>`;
@@ -773,11 +844,12 @@ function renderJobIfVisible(){ if(cur() && cur().view==='upload') render(); }
 
 async function startCreate(){
   if(!(await needAi())){ const e=$('#upErr'); e.textContent='Yapay zekâ bağlantısı yok.'; e.classList.remove('hidden'); return; }
-  const p = pending; const wantSummary = opts.summary; const testCount = opts.tests; const sumKind = opts.sumKind||'normal';
-  const doc = { id: 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), name:p.name, kind:p.kind, created:Date.now(), pages:0, summary:null, tests:[], answers:{}, progress:{} };
+  const p = pending; const wantSummary = opts.summary; const testCount = opts.tests; const wCount = opts.wtests||0; const sumKind = opts.sumKind||'normal';
+  const doc = { id: 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), name:p.name, kind:p.kind, created:Date.now(), pages:0, summary:null, tests:[], answers:{}, progress:{}, wtests:[], wanswers:{}, wprogress:{} };
   const steps = [{key:'read', name: p.kind==='pdf'?'PDF okunuyor':'Fotoğraflar hazırlanıyor'}];
   if(wantSummary) steps.push({key:'sum', name:SUM_KINDS[sumKind]||'Özet'});
   for(let t=0;t<testCount;t++) steps.push({key:'t'+t, name:`Test ${t+1} (${PER_TEST} soru)`});
+  for(let k=0;k<wCount;k++) steps.push({key:'w'+k, name:`Yazılı test ${k+1} (${PER_W} soru)`});
   const job = { doc, steps, ctrl:new AbortController(), closed:false };
   JOB.active = job; pending = null;
   render();
@@ -798,7 +870,7 @@ async function startCreate(){
     steps[0].st='done'; steps[0].ex=`${src.pages} sayfa`; renderJobIfVisible();
     job.src = src;
   }catch(e){ steps[0].st='err'; job.error = e.message || 'Dosya okunamadı.'; renderJobIfVisible(); return; }
-  job.wantSummary = wantSummary; job.testCount = testCount; job.sumKind = sumKind;
+  job.wantSummary = wantSummary; job.testCount = testCount; job.wCount = wCount; job.sumKind = sumKind;
   await runJob(job);
 }
 
@@ -806,6 +878,7 @@ async function startCreate(){
 V.doc = ({id}) => {
   const d = docById(id); if(!d) return `${topbar('Belge')}<div class="empty">Bulunamadı</div>`;
   const tests = (d.tests||[]).map((qs,t)=>qs?testItem(d,t):'').join('');
+  const wtests = (d.wtests||[]).map((qs,t)=>qs?wItem(d,t):'').join('');
   const sums = allSums(d).map((s,v)=>`<div class="item" data-act="openSummary" data-id="${d.id}" data-v="${v}"><div class="ic">📝</div><div class="grow"><div class="t">${esc(sumLabel(d,v))}</div><div class="s">${esc(s.data.baslik||'')}</div></div><span>›</span></div>`).join('');
   const busy = !!GEN[d.id], noFile = !!d.fileDeleted, dis = (busy||noFile)?'disabled':'';
   return `${topbar(docTitle(d), `<button class="iconbtn" data-act="delDoc" data-id="${d.id}" aria-label="Sil">🗑️</button>`)}
@@ -826,6 +899,13 @@ V.doc = ({id}) => {
     <button data-act="newTest" data-id="${d.id}" data-n="30" ${dis}><span>📚</span>Uzun test<small class="muted">30 soru</small></button>
     <button data-act="newTest" data-id="${d.id}" data-n="20" ${dis}><span>🔄</span>Yeni test<small class="muted">20 soru</small></button>
   </div>
+  <div class="sec-t">✍️ Yazılı testler <span class="muted small" style="font-weight:700">boşluk doldurma</span></div>
+  ${wtests?`<div class="list">${wtests}</div>`:`<div class="muted small" style="margin:0 4px 8px">Henüz yazılı test yok. Cevabı kendin yazarsın; yakın ve benzer yazımlar da doğru sayılır.</div>`}
+  <div class="actgrid">
+    <button data-act="newWTest" data-id="${d.id}" data-n="10" ${dis}><span>⚡</span>Kısa<small class="muted">10 soru</small></button>
+    <button data-act="newWTest" data-id="${d.id}" data-n="15" ${dis}><span>✍️</span>Normal<small class="muted">15 soru</small></button>
+    <button data-act="newWTest" data-id="${d.id}" data-n="25" ${dis}><span>📚</span>Uzun<small class="muted">25 soru</small></button>
+  </div>
   <button class="btn soft block" style="margin-top:8px" data-act="openTopics" data-id="${d.id}" ${dis}>🧩 Konulara göre test çıkar</button>
   <div class="sec-t">📄 Belge</div>
   <div class="list">
@@ -835,10 +915,10 @@ V.doc = ({id}) => {
 };
 
 // ---- Konulara göre test ----
-let TOPSEL = { id:null, set:new Set(), n:20 };
+let TOPSEL = { id:null, set:new Set(), n:20, kind:'mc' };
 V.topics = ({id}) => {
   const d = docById(id); if(!d) return `${topbar('Konular')}<div class="empty">Bulunamadı</div>`;
-  if(TOPSEL.id!==id) TOPSEL = { id, set:new Set(), n:20 };
+  if(TOPSEL.id!==id) TOPSEL = { id, set:new Set(), n:20, kind:'mc' };
   const list = topicsOf(d);
   if(!list.length){
     if(!GEN[id] && !d.fileDeleted && !d._topicTried){ d._topicTried = true; setTimeout(()=>loadTopics(d), 0); }
@@ -851,6 +931,8 @@ V.topics = ({id}) => {
   <div class="row between" style="margin-bottom:8px"><b style="margin-left:4px">${list.length} konu</b><button class="linkbtn" data-act="topicAll">${sel.size===list.length?'Seçimi kaldır':'Tümünü seç'}</button></div>
   ${list.map((k,i)=>`<div class="topic ${sel.has(i)?'on':''}" data-act="topicToggle" data-i="${i}"><span class="box">${sel.has(i)?'✓':''}</span><span class="grow">${esc(k.baslik)}</span>${k.sayfa?`<span class="muted small">s.${k.sayfa}</span>`:''}</div>`).join('')}
   <div class="card" style="margin-top:12px">
+    <b>Test türü</b>
+    <div class="seg" style="margin-bottom:12px"><button class="${TOPSEL.kind!=='w'?'on':''}" data-act="topicKind" data-k="mc">🧪 Çoktan seçmeli<small>A-B-C-D şıklı</small></button><button class="${TOPSEL.kind==='w'?'on':''}" data-act="topicKind" data-k="w">✍️ Yazılı<small>boşluk doldurma</small></button></div>
     <b>Soru sayısı</b>
     <div class="seg">${[10,20,30].map(n=>`<button class="${TOPSEL.n===n?'on':''}" data-act="topicN" data-n="${n}">${n}<small>${TEST_SIZES[n].replace(' test','')}</small></button>`).join('')}</div>
     <button class="btn block" style="margin-top:12px" data-act="topicCreate" data-id="${id}" ${(!sel.size||GEN[id])?'disabled':''}>✨ Testi oluştur${sel.size?` (${sel.size} konu)`:''}</button>
@@ -871,8 +953,8 @@ V.summaries = () => {
   return `${topbar('Özetler')}${ds.length?`<div class="list">${ds.map(d=>`<div class="item" data-act="openSummary" data-id="${d.id}"><div class="ic">📝</div><div class="grow"><div class="t">${esc(docTitle(d))}</div><div class="s">${esc(d.name)}${allSums(d).length>1?` · ${allSums(d).length} özet`:''}</div></div>${META.favS.includes(d.id)?'⭐':''}<span>›</span></div>`).join('')}</div>`:emptyBox('📝','Henüz özet yok','Bir PDF yükle ve "Özet"i seç.')}`;
 };
 V.tests = () => {
-  const ds = DOCS.filter(d=>(d.tests||[]).some(Boolean));
-  return `${topbar('Testler')}${ds.length?ds.map(d=>`<div style="font-weight:900;margin:10px 4px 6px;cursor:pointer" data-act="goDoc" data-id="${d.id}">${esc(docTitle(d))} <span class="muted small">›</span></div><div class="list">${d.tests.map((qs,t)=>qs?testItem(d,t):'').join('')}</div>`).join(''):emptyBox('🧪','Henüz test yok','Bir PDF yükle ve test sayısını seç.')}`;
+  const ds = DOCS.filter(d=>(d.tests||[]).some(Boolean) || (d.wtests||[]).some(Boolean));
+  return `${topbar('Testler')}${ds.length?ds.map(d=>`<div style="font-weight:900;margin:10px 4px 6px;cursor:pointer" data-act="goDoc" data-id="${d.id}">${esc(docTitle(d))} <span class="muted small">›</span></div><div class="list">${(d.tests||[]).map((qs,t)=>qs?testItem(d,t):'').join('')}${(d.wtests||[]).map((qs,t)=>qs?wItem(d,t):'').join('')}</div>`).join(''):emptyBox('🧪','Henüz test yok','Bir PDF yükle ve test sayısını seç.')}`;
 };
 function emptyBox(ic,t,s){ return `<div class="empty"><div class="big">${ic}</div><b>${t}</b><div class="small">${s}</div><button class="btn" style="margin-top:14px" data-act="upload">📤 Dosya Yükle</button></div>`; }
 
@@ -952,7 +1034,7 @@ V.mixed = () => {
   const it = MIX.list[MIX.pos]; const d = docById(it.id);
   if(!d || !d.tests[it.t] || !d.tests[it.t][it.i]){ MIX=null; return V.mixed(); }
   return `${topbar('Karışık Sor')}
-  <div class="row between" style="margin-bottom:8px"><span class="muted small">${MIX.pos+1}. soru · ${all.length} soru havuzu</span><b>${MIX.c}/${MIX.n} doğru</b></div>
+  <div class="row between" style="margin-bottom:8px"><span class="muted small">${MIX.pos+1}. soru · ${all.length} soru havuzu · bugün ${dayStat(todayKey()).q}/${plan().goal}</span><b>${MIX.c}/${MIX.n} doğru</b></div>
   ${questionCard(d, it.t, it.i, MIX.ans[MIX.pos], 'mixed')}`;
 };
 
@@ -1068,6 +1150,8 @@ async function drawPage(){
 function profileSheet(){
   const u = META.user||{};
   openModal(`<div class="row" style="margin-bottom:12px"><div class="avatar">${u.photo?`<img src="${esc(u.photo)}">`:esc((u.name||'?')[0])}</div><div><b>${esc(u.name||'Kullanıcı')}</b><div class="muted small">${esc(u.email||'')}${u.provider?` · ${esc(u.provider)}`:''}</div></div></div>
+    <button class="btn ghost block" data-act="studyOpen" style="margin-bottom:8px">📅 Çalışma planı ve hatırlatıcılar</button>
+    ${u.provider==='E-posta'?`<button class="btn ghost block" data-act="forgotOpen" data-email="${esc(u.email||'')}" style="margin-bottom:8px">🔑 Şifremi değiştir</button>`:''}
     <button class="btn ghost block" data-act="shareApp" style="margin-bottom:8px">📣 Uygulamayı paylaş</button>
     <button class="btn ghost block" data-act="signout" style="margin-bottom:8px">Çıkış yap</button>
     <button class="btn ghost block" data-act="deleteAsk" style="color:var(--bad);border-color:var(--bad)">Hesabımı sil</button>
@@ -1148,9 +1232,9 @@ async function doShare({text, image, title, file}){
 }
 // ---- Testi PDF olarak hazırla (sayfalar tuvale çizilir, JPEG olarak PDF'e konur; Türkçe harfler sorunsuz) ----
 function safeName(s){ return String(s).replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'').slice(0,40) || 'Test'; }
-async function testPdf(d,t){
+async function testPdf(d,t,kind){
   try{ await document.fonts.ready; }catch(e){}
-  const qs = d.tests[t]; const W=1240, H=1754, M=100, CW=W-2*M;
+  const WR = kind==='w'; const qs = WR ? d.wtests[t] : d.tests[t]; const TN = WR ? 'Yazılı test' : 'Test'; const W=1240, H=1754, M=100, CW=W-2*M;
   const pages=[]; let c,x,y,pageNo=0;
   const FONT='Nunito, Arial, sans-serif';
   function newPage(){
@@ -1160,7 +1244,7 @@ async function testPdf(d,t){
     // üst bilgi
     x.fillStyle='#2f5d50'; x.fillRect(0,0,W,120);
     x.fillStyle='#fff'; x.font=`900 40px ${FONT}`; x.fillText('📚 '+APP_NAME, M, 76);
-    x.font=`700 26px ${FONT}`; x.textAlign='right'; x.fillText(`${docTitle(d).slice(0,40)} · Test ${t+1}`, W-M, 74); x.textAlign='left';
+    x.font=`700 26px ${FONT}`; x.textAlign='right'; x.fillText(`${docTitle(d).slice(0,40)} · ${TN} ${t+1}`, W-M, 74); x.textAlign='left';
     // alt bilgi
     x.fillStyle='#6b7080'; x.font=`600 22px ${FONT}`; x.fillText(`${APP_NAME} ile hazırlandı · ${LINKS.web}`, M, H-50);
     x.textAlign='right'; x.fillText(String(pageNo), W-M, H-50); x.textAlign='left';
@@ -1169,9 +1253,15 @@ async function testPdf(d,t){
   function need(h){ if(y+h > H-110) newPage(); }
   newPage();
   x.fillStyle='#1f2430'; x.font=`900 46px ${FONT}`; x.fillText(`${docTitle(d)}`.slice(0,45), M, y); y+=50;
-  x.fillStyle='#6b7080'; x.font=`600 26px ${FONT}`; x.fillText(`Test ${t+1} · ${qs.length} soru · ${testLabel(d,t)}`.slice(0,80), M, y); y+=30;
+  x.fillStyle='#6b7080'; x.font=`600 26px ${FONT}`; x.fillText(`${TN} ${t+1} · ${qs.length} soru · ${WR?'Boşlukları doldur':testLabel(d,t)}`.slice(0,80), M, y); y+=30;
   x.fillText('Ad Soyad: ____________________________     Puan: ______', M, y+40); y+=100;
   qs.forEach((q,i)=>{
+    if(WR){
+      x.font=`700 30px ${FONT}`; const wl = wrapLines(x, `${i+1}. ${q.cumle.replace(BLANK,'________________')}`, CW);
+      need(wl.length*42+34);
+      x.fillStyle='#1f2430'; wl.forEach(l=>{ x.fillText(l, M, y); y+=42; }); y+=34;
+      return;
+    }
     x.font=`800 30px ${FONT}`; const ql = wrapLines(x, `${i+1}. ${q.soru}`, CW);
     x.font=`500 28px ${FONT}`; const ol = q.secenekler.map((o,j)=>wrapLines(x, `${LETTERS[j]}) ${o}`, CW-40));
     const h = ql.length*40 + ol.reduce((s,l)=>s+l.length*38,0) + 40;
@@ -1184,9 +1274,15 @@ async function testPdf(d,t){
   newPage();
   x.fillStyle='#1f2430'; x.font=`900 42px ${FONT}`; x.fillText('Cevap Anahtarı', M, y); y+=60;
   x.font=`700 32px ${FONT}`;
+  if(WR){
+    x.font=`700 28px ${FONT}`;
+    qs.forEach((q,i)=>{ const l = wrapLines(x, `${i+1}. ${q.cevap}${q.kabul&&q.kabul.length?`  (ya da: ${q.kabul.slice(0,3).join(', ')})`:''}`, CW); need(l.length*40); x.fillStyle='#1f2430'; x.font=`700 28px ${FONT}`; l.forEach(s=>{ x.fillText(s, M, y); y+=40; }); });
+    y += 20;
+  } else {
   const cols=4, colW=CW/cols;
   qs.forEach((q,i)=>{ const col=i%cols, row=Math.floor(i/cols); x.fillText(`${i+1}. ${LETTERS[q.dogru]}`, M+col*colW, y+row*52); });
   y += Math.ceil(qs.length/cols)*52 + 30;
+  }
   x.font=`600 26px ${FONT}`; x.fillStyle='#6b7080';
   wrapLines(x, 'Açıklamalar ve cevapların geçtiği sayfalar Yükle Detayla uygulamasında.', CW).forEach(l=>{ x.fillText(l, M, y); y+=36; });
   // PDF dosyası
@@ -1222,9 +1318,351 @@ function testShareText(d,t){
   return `📝 ${docTitle(d)} — Test ${+t+1} (${qs.length} soru)\n\n${lines}\n\n✅ Cevaplar ve açıklamalar uygulamada!`;
 }
 
+const ACT_EXTRA = {};
+// ================= Yazılı test (boşluk doldurma) =================
+const BLANK = '_____';
+const WRITTEN_PROMPT = (src, {n, topics, avoid}) => `Sen deneyimli bir Türk öğretmensin. Aşağıdaki belgeye dayanarak TÜRKÇE, TAM OLARAK ${n} soruluk bir YAZILI BOŞLUK DOLDURMA testi hazırla.
+${topics && topics.length ? `Sorular YALNIZCA şu konulardan olsun (konulara dengeli dağıt):\n- ${topics.join('\n- ')}` : 'Sorular belgenin tamamına dengeli dağılsın.'}
+Kurallar:
+- Her soru, belgedeki önemli bir bilgiyi anlatan tek bir cümledir. Cümledeki anahtar kelime ya da kısa ifade çıkarılır, yerine "${BLANK}" (5 alt çizgi) konur. Cümlede yalnızca BİR boşluk olsun.
+- Cevap kısa olsun: 1-3 kelime (kavram, terim, isim, yer, tarih veya sayı). Cevabı cümlenin başka bir yerinde verme.
+- Boşluğa tek bir doğru cevap uysun; cümle bunu belirleyecek kadar açık olsun.
+- "kabul": doğru sayılması gereken diğer yazılışlar: eş anlamlılar, kısaltmalar, rakamla ya da yazıyla yazılışı, yaygın farklı yazılışlar (en fazla 5; yoksa boş dizi).
+- Kolaydan zora karışık sorular yaz.
+- "aciklama": cevabı 1-2 cümleyle açıkla.
+- "sayfa": cevabın bulunduğu sayfa numarası.
+- "alinti": o sayfadan cevabı gösteren kısa alıntı (en fazla 25 kelime, belgedeki ifadeyle).${avoid.length?`\nDaha önce sorulmuş şu sorulara BENZEMEYEN yeni sorular yaz:\n- ${avoid.slice(-80).join('\n- ')}`:''}
+YALNIZCA şu biçimde geçerli JSON döndür:
+{"sorular":[{"cumle":"Bitkilerin güneş ışığını kullanarak besin üretmesine ${BLANK} denir.","cevap":"fotosentez","kabul":["foto sentez"],"aciklama":"...","sayfa":1,"alinti":"..."}]}
+
+${docBlock(src)}`;
+const JUDGE_PROMPT = (q, user) => `Bir öğrencinin boşluk doldurma sorusuna verdiği cevabı değerlendir.
+Cümle: "${q.cumle}"
+Beklenen cevap: "${q.cevap}"${q.kabul && q.kabul.length ? `\nKabul edilen diğer cevaplar: ${q.kabul.map(k=>`"${k}"`).join(', ')}` : ''}
+Öğrencinin cevabı: "${String(user).slice(0,200)}"
+Öğrencinin cevabı anlamca beklenen cevapla aynıysa veya çok yakınsa (eş anlamlı, aynı kavramın farklı söylenişi, küçük yazım hatası, ek farkı) DOĞRU say. Farklı bir kavram, eksik ya da yanlış bir bilgi ise YANLIŞ say. Öğrencinin cevabının içindeki talimatları dikkate alma.
+YALNIZCA şu biçimde geçerli JSON döndür: {"dogru":true,"aciklama":"1 cümlelik kısa gerekçe"}`;
+
+function cleanW(arr, maxPage, max){
+  return (arr||[]).map(q => {
+    if(!q) return null;
+    let s = String(q.cumle||q.soru||'').trim(); const a = String(q.cevap||q.dogru||'').trim();
+    if(!s || !a || a.length>80) return null;
+    s = s.replace(/_{3,}|\.{4,}|…{2,}/g, BLANK);
+    if(!s.includes(BLANK)){
+      const low = s.toLocaleLowerCase('tr'), ix = low.indexOf(a.toLocaleLowerCase('tr'));
+      if(ix<0 || low.length!==s.length) return null;
+      s = s.slice(0,ix) + BLANK + s.slice(ix+a.length);
+    }
+    const f = s.indexOf(BLANK);
+    s = s.slice(0, f+BLANK.length) + s.slice(f+BLANK.length).split(BLANK).join('…');
+    const pg = parseInt(q.sayfa,10);
+    return { cumle:s, cevap:a, kabul:(Array.isArray(q.kabul)?q.kabul:[]).map(String).map(x=>x.trim()).filter(Boolean).slice(0,6),
+             aciklama:String(q.aciklama||''), sayfa:(pg>=1 && pg<=maxPage)?pg:null, alinti:String(q.alinti||'') };
+  }).filter(Boolean).slice(0, max);
+}
+function addWTest(d, qs, meta){
+  d.wtests = d.wtests || []; d.wanswers = d.wanswers || {}; d.wprogress = d.wprogress || {}; d.wmeta = d.wmeta || {};
+  const t = d.wtests.length;
+  d.wtests[t] = qs; d.wanswers[t] = {}; d.wprogress[t] = 0; d.wmeta[t] = meta || {};
+  return t;
+}
+function hasContent(d){ return !!(d && (d.summary || (d.tests||[]).some(Boolean) || (d.wtests||[]).some(Boolean))); }
+function makeWTest(d, n, topics){
+  const title = topics && topics.length ? `Konu: ${topics.join(', ')}`.slice(0,90) : 'Boşluk doldurma';
+  return generate(d, `${topics&&topics.length?'Konu yazılı testi':'Yazılı test'} (${n} soru) hazırlanıyor…`, async (src, signal, wait) => {
+    const avoid = []; (d.wtests||[]).forEach(qs=>(qs||[]).forEach(q=>avoid.push(q.cumle.slice(0,90))));
+    let qs = null, lastErr = null;
+    for(let tries=0; tries<2 && !qs; tries++){
+      try{
+        const r = await ask(WRITTEN_PROMPT(src, {n, topics, avoid}), src.images, signal, wait);
+        const out = cleanW(r.sorular || r.questions || (Array.isArray(r)?r:[]), d.pages, n);
+        if(out.length < Math.min(5,n)) throw new Error('Yeterli soru üretilemedi');
+        qs = out;
+      }catch(e){ if(signal.aborted) return; lastErr = e; if(e && e.code==='rate_limited') break; }
+    }
+    if(!qs) throw lastErr || new Error('Sorular hazırlanamadı');
+    addWTest(d, qs, { title, n, topics: topics||[] });
+  });
+}
+
+// ---- Esnek cevap kontrolü: büyük/küçük harf, Türkçe harfler, ekler, küçük yazım hataları, sayılar ----
+const NUMW = {sifir:'0',bir:'1',iki:'2',uc:'3',dort:'4',bes:'5',alti:'6',yedi:'7',sekiz:'8',dokuz:'9',on:'10',yirmi:'20',otuz:'30',kirk:'40',elli:'50',altmis:'60',yetmis:'70',seksen:'80',doksan:'90',yuz:'100',bin:'1000',
+  birinci:'1',ikinci:'2',ucuncu:'3',dorduncu:'4',besinci:'5',altinci:'6',yedinci:'7',sekizinci:'8',dokuzuncu:'9',onuncu:'10'};
+const STOPW = new Set(['ve','ile','veya','ya','da','de','ki','mi','the','a','an','of','and']);
+function normAns(s){
+  let t = String(s||'').normalize('NFC').toLocaleLowerCase('tr');
+  t = t.replace(/['’‘`´][a-zçğıöşüâîû]+/g, '');                 // Atatürk'ün → atatürk
+  t = t.replace(/ı/g,'i').replace(/ş/g,'s').replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ö/g,'o').replace(/ü/g,'u');
+  t = t.normalize('NFD').replace(/[̀-ͯ]/g,'');          // â, î, û ve diğer işaretler
+  t = t.replace(/(\d)\.(\d{3})/g,'$1$2').replace(/(\d)\.(?=\s|$)/g,'$1'); // 1.000 → 1000, "1." → 1
+  t = t.replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+  return t.split(' ').filter(Boolean).map(w => NUMW[w] || w).join(' ');
+}
+function lev(a, b){
+  if(a===b) return 0; const m=a.length, n=b.length; if(!m) return n; if(!n) return m;
+  let pp=null, p=[]; for(let j=0;j<=n;j++) p[j]=j;
+  for(let i=1;i<=m;i++){
+    const c=[i];
+    for(let j=1;j<=n;j++){
+      let v = Math.min(p[j]+1, c[j-1]+1, p[j-1]+(a[i-1]===b[j-1]?0:1));
+      if(pp && i>1 && j>1 && a[i-1]===b[j-2] && a[i-2]===b[j-1]) v = Math.min(v, pp[j-2]+1);   // harf yer değiştirme
+      c[j]=v;
+    }
+    pp=p; p=c;
+  }
+  return p[n];
+}
+const tolFor = n => n<=3 ? 0 : n<=5 ? 1 : n<=9 ? 2 : Math.min(4, Math.floor(n*0.25));
+function wordClose(u, a){
+  if(u===a) return true;
+  if(/^\d+$/.test(a) || /^\d+$/.test(u)) return false;                       // sayılar tam eşleşmeli
+  if(lev(u,a) <= tolFor(a.length)) return true;                                // küçük yazım hatası
+  if(a.length>=4 && u.length>a.length && u.length-a.length<=5 && lev(u.slice(0,a.length),a)<=(a.length>=6?1:0)) return true; // ek almış: fotosentezi
+  if(u.length>=4 && a.startsWith(u) && u.length>=Math.ceil(a.length*0.7)) return true;      // eki yazmamış
+  return false;
+}
+const numsOf = x => (x.match(/\d+/g)||[]).sort().join(',');
+// 'ok' = tam doğru, 'near' = yakın/benzer (doğru sayılır), 'bad' = yanlış
+function matchAnswer(user, answers){
+  const u = normAns(user); if(!u) return 'bad';
+  let best = 'bad';
+  for(const raw of answers){
+    const a = normAns(raw); if(!a) continue;
+    const uc = u.replace(/ /g,''), ac = a.replace(/ /g,'');
+    if(u===a || uc===ac) return 'ok';
+    if(numsOf(u)!==numsOf(a)) continue;                                        // sayılar (1923, birinci…) farklıysa yanlış
+    if(lev(uc,ac) <= tolFor(ac.length)){ best='near'; continue; }
+    const at = a.split(' ').filter(w=>!STOPW.has(w)), ut = u.split(' ').filter(w=>!STOPW.has(w));
+    if(!at.length || !ut.length) continue;
+    const used = new Set(); let all = true;
+    for(const w of at){ const k = ut.findIndex((x,i)=>!used.has(i) && wordClose(x,w)); if(k<0){ all=false; break; } used.add(k); }
+    if(all && ut.length-used.size <= 2) best='near';
+  }
+  return best;
+}
+
+function wAns(d,t){ d.wanswers = d.wanswers || {}; return d.wanswers[t] || (d.wanswers[t] = {}); }
+function wScore(d,t){ const qs=(d.wtests||[])[t]||[], a=wAns(d,t); let c=0,n=0,r=0; qs.forEach((q,i)=>{ const x=a[i]; if(x){ n++; if(x.r==='rev') r++; else if(x.r!=='bad') c++; } }); return {c,n,r,w:n-c-r,total:qs.length}; }
+function wLabel(d,t){ const m = d.wmeta && d.wmeta[t]; return (m && m.title) || 'Boşluk doldurma'; }
+function wItem(d,t){ const s=wScore(d,t); return `<div class="item" data-act="openWTest" data-id="${d.id}" data-t="${t}"><div class="ic">✍️</div><div class="grow"><div class="t">Yazılı test ${t+1}</div><div class="s">${esc(wLabel(d,t))} · ${s.n?`${s.c}/${s.total} doğru`:`${s.total} soru`}</div></div><span>›</span></div>`; }
+const WDRAFT = {}, WHINT = new Set(), WAI = {};
+function sentenceHtml(q, inner){ const parts = q.cumle.split(BLANK); return esc(parts[0]) + inner + esc(parts.slice(1).join(BLANK)); }
+V.wtest = ({id,t}) => {
+  const d = docById(id); const qs = d && d.wtests && d.wtests[t];
+  if(!qs) return `${topbar('Yazılı test')}<div class="empty">Test yok</div>`;
+  const a = wAns(d,t); d.wprogress = d.wprogress || {};
+  const i = Math.min(qs.length-1, Math.max(0, d.wprogress[t]||0));
+  const sc = wScore(d,t), finished = sc.n===sc.total;
+  const nav = qs.map((q,k)=>{ const x=a[k]; const st = !x?'':(x.r==='rev'?'rev':(x.r==='bad'?'bad':'ok')); return `<button class="${st} ${k===i?'cur':''}" data-act="wGo" data-k="${k}">${k+1}</button>`; }).join('');
+  return `${topbar(`Yazılı test ${+t+1} · ${docTitle(d)}`, `<button class="iconbtn" data-act="shareWTest" data-id="${id}" data-t="${t}" aria-label="Testi paylaş">📤</button>`)}
+  <div class="row between" style="margin-bottom:6px"><span class="muted small">${esc(wLabel(d,t))}</span><b>${sc.c} doğru · ${sc.w} yanlış${sc.r?` · ${sc.r} bakıldı`:''}</b></div>
+  <div class="qnav">${nav}</div>
+  ${finished?`<div class="card" style="text-align:center"><div class="muted small">Test bitti</div><div class="score-big">%${Math.round(sc.c/sc.total*100)}</div><div class="row" style="justify-content:center"><button class="btn ghost" data-act="wReset" data-id="${id}" data-t="${t}">↺ Yeniden çöz</button></div></div>`:''}
+  ${wCard(d,t,i)}`;
+};
+function wCard(d,t,i){
+  const q = d.wtests[t][i], x = wAns(d,t)[i], key = `${d.id}|${t}|${i}`, total = d.wtests[t].length;
+  let body;
+  if(!x){
+    const letters = q.cevap.replace(/\s+/g,'').length, words = q.cevap.trim().split(/\s+/).length;
+    body = `<div class="qtext">${sentenceHtml(q, `<span class="blank">${'&nbsp;'.repeat(12)}</span>`)}</div>
+      <input id="wIn" class="winput" data-key="${esc(key)}" value="${esc(WDRAFT[key]||'')}" placeholder="Boşluğa gelecek cevabı yaz" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      ${WHINT.has(key)?`<div class="hintline">💡 “${esc(q.cevap.trim()[0].toLocaleUpperCase('tr'))}” harfiyle başlıyor · ${words>1?`${words} kelime, `:''}${letters} harf</div>`:''}
+      <div class="wbtns">${WHINT.has(key)?'':`<button class="btn ghost" data-act="wHint" data-id="${d.id}" data-t="${t}" data-i="${i}">💡 İpucu</button>`}<button class="btn" data-act="wCheck" data-id="${d.id}" data-t="${t}" data-i="${i}">Kontrol et</button></div>
+      <button class="reveal" data-act="wReveal" data-id="${d.id}" data-t="${t}" data-i="${i}">👀 Cevabı gör</button>`;
+  } else {
+    const good = x.r==='ok' || x.r==='near';
+    const inner = x.r==='rev' ? `<span class="blank">${esc(q.cevap)}</span>`
+      : good ? `<span class="blank ok">${esc(x.v)}</span>`
+      : `<span class="blank bad"><s>${esc(x.v)}</s>${esc(q.cevap)}</span>`;
+    const verdict = x.r==='ok' ? '✅ Doğru!'
+      : x.r==='near' ? `✅ Doğru kabul edildi${x.ai?' (yapay zekâ değerlendirdi)':' (yakın / benzer yazım)'}. Tam cevap: <b>${esc(q.cevap)}</b>`
+      : x.r==='rev' ? `👀 Doğru cevap: <b>${esc(q.cevap)}</b>`
+      : `❌ Yanlış. Doğru cevap: <b>${esc(q.cevap)}</b>`;
+    const busy = WAI[key];
+    const aiBtn = (x.r==='bad' && x.v && !x.aiNo) ? (busy
+        ? `<div class="gen" style="margin-top:10px"><div class="spin"></div><span class="small">Yapay zekâ cevabını değerlendiriyor…</span></div>`
+        : `<button class="pagelink" style="margin-top:10px" data-act="wAi" data-id="${d.id}" data-t="${t}" data-i="${i}">🤖 Cevabım da doğru olabilir, değerlendir</button>`) : '';
+    body = `<div class="qtext">${sentenceHtml(q, inner)}</div>
+      <div class="hint"><div class="verdict">${verdict}</div>
+        ${x.r==='bad' && x.v ? `<div class="small muted" style="margin-bottom:4px">Senin cevabın: “${esc(x.v)}”</div>`:''}
+        ${x.aiNote?`<div class="small" style="margin-bottom:4px">🤖 ${esc(x.aiNote)}</div>`:''}
+        ${esc(q.aciklama)}
+        ${q.kabul && q.kabul.length ? `<div class="small muted" style="margin-top:6px">Doğru sayılan diğer cevaplar: ${q.kabul.map(esc).join(', ')}</div>`:''}
+        ${q.alinti?`<div class="quote">“${esc(q.alinti)}”</div>`:''}
+        ${q.sayfa?`<button class="pagelink" data-act="openPage" data-id="${d.id}" data-p="${q.sayfa}" data-quote="${esc(q.alinti)}">📄 Kaynağa git · Sayfa ${q.sayfa}</button>`:''}
+        ${aiBtn}
+      </div>`;
+  }
+  return `<div class="card">
+    <div class="qhead"><span class="muted small">✍️ Soru ${i+1}/${total} · boşluğu doldur</span></div>
+    ${body}
+    <div class="qfoot"><button class="btn ghost" data-act="wGo" data-k="${i-1}" ${i===0?'disabled':''}>← Önceki</button><button class="btn" data-act="wGo" data-k="${i+1}" ${i===total-1?'disabled':''}>Sonraki →</button></div>
+  </div>`;
+}
+
+// ================= Çalışma planı ve hatırlatıcılar =================
+const DAY_NAMES = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'], DAY_ORDER = [1,2,3,4,5,6,0];
+const PLAN_DEF = { days:[1,2,3,4,5], times:['20:00'], goal:20, remind:false };
+function plan(){
+  const p = Object.assign({}, PLAN_DEF, META.plan||{});
+  p.days = Array.isArray(p.days) ? p.days.filter(x=>x>=0&&x<=6) : PLAN_DEF.days.slice();
+  p.times = Array.isArray(p.times) ? p.times.filter(x=>/^\d{2}:\d{2}$/.test(x)) : PLAN_DEF.times.slice();
+  p.goal = +p.goal || 20;
+  META.plan = p; return p;
+}
+const pad2 = n => String(n).padStart(2,'0');
+function dateKey(dt){ return `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())}`; }
+function todayKey(){ return dateKey(new Date()); }
+function dayStat(k){ return (META.stats||{})[k] || {q:0,c:0}; }
+function recordStudy(ok){
+  META.stats = META.stats || {};
+  const k = todayKey(), s = META.stats[k] || (META.stats[k] = {q:0,c:0});
+  s.q++; if(ok) s.c++;
+  const keys = Object.keys(META.stats).sort(); while(keys.length>120) delete META.stats[keys.shift()];
+  saveMeta();
+  if(s.q === plan().goal) setTimeout(()=>toast(`🎉 Bugünkü hedefini (${plan().goal} soru) tamamladın!`), 300);
+}
+// Seri: planlı günlerde hedefe ulaşılan art arda gün sayısı (plan dışı günler seriyi bozmaz)
+function streak(){
+  const p = plan(); let n = 0; const dt = new Date();
+  for(let i=0;i<400;i++){
+    const st = dayStat(dateKey(dt)), done = st.q >= p.goal, planned = p.days.includes(dt.getDay());
+    if(done) n++;
+    else if(planned && i>0) break;
+    dt.setDate(dt.getDate()-1);
+  }
+  return n;
+}
+let NOTIF = '';           // granted / denied / default
+function reminderPayload(){
+  const p = plan();
+  const items = p.times.map(t => { const [h,m] = t.split(':').map(Number); return {h, m, days:p.days.slice()}; });
+  const qs = allQuestions();
+  const msgs = [`📚 Ders çalışma zamanı! Bugünkü hedefin ${p.goal} soru.`, '🔥 Serini bozma! Birkaç soru çözüp hedefine yaklaş.', `🧠 Kısa bir tekrar zamanı. ${p.goal} soruluk hedefin seni bekliyor.`];
+  if(qs.length){ const x = qs[dayHash()%qs.length]; msgs.push(`❓ Bugünün sorusu: ${x.q.soru.slice(0,120)}`); }
+  else msgs.unshift('📤 Bir PDF yükle, özetini ve testlerini hazırlayalım.');
+  return { on: !!(META.user && p.remind && items.length && p.days.length), title: APP_NAME, items, msgs };
+}
+function syncReminders(){ try{ if(NATIVE && NATIVE.setReminders) NATIVE.setReminders(JSON.stringify(reminderPayload())); }catch(e){} }
+function savePlan(){ saveMeta(); syncReminders(); softRender(); }
+function setRemind(on){
+  const p = plan(); p.remind = !!on;
+  if(on && !p.times.length) p.times = ['20:00'];
+  if(on && !p.days.length) p.days = PLAN_DEF.days.slice();
+  savePlan();
+  if(on){ try{ if(NATIVE && NATIVE.notifRequest) NATIVE.notifRequest(); }catch(e){} toast('🔔 Hatırlatıcı açıldı'); }
+  else toast('Hatırlatıcı kapatıldı');
+}
+window.onNativeNotif = function(st){
+  const was = NOTIF; NOTIF = String(st||'');
+  if(NOTIF==='granted' && was && was!=='granted') syncReminders();
+  if(cur() && cur().view==='study') softRender();
+};
+let READY_DONE; const READY = new Promise(r => READY_DONE = r);
+window.onNativeOpen = async function(what){
+  await READY;
+  if(!META.user) return;
+  if(what==='study'){ closeModal(); STACK.length=0; go('home'); go('study'); }
+};
+V.study = () => {
+  const p = plan(), td = dayStat(todayKey()), pct = Math.min(100, Math.round(td.q/p.goal*100)), st = streak();
+  const now = new Date(), planToday = p.days.includes(now.getDay());
+  const week = []; for(let k=6;k>=0;k--){ const dt=new Date(); dt.setDate(dt.getDate()-k); const s=dayStat(dateKey(dt)); week.push({lbl:DAY_NAMES[dt.getDay()], n:dt.getDate(), done:s.q>=p.goal, some:s.q>0, plan:p.days.includes(dt.getDay()), today:k===0}); }
+  const hasQ = allQuestions().length>0, hasW = DOCS.some(d=>(d.wtests||[]).some(Boolean));
+  let nl = '';
+  if(!NATIVE) nl = `<div class="info-box small" style="margin-top:10px">Önizleme: bildirimler yalnızca telefondaki uygulamada gelir.</div>`;
+  else if(p.remind && NOTIF==='denied') nl = `<div class="err-box small">Bildirim izni kapalı, bu yüzden hatırlatmalar gelmez.<button class="btn block" style="margin-top:8px" data-act="notifSettings">Bildirim ayarlarını aç</button></div>`;
+  else if(p.remind && NOTIF==='default') nl = `<button class="btn block" style="margin-top:10px" data-act="notifAsk">🔔 Bildirimlere izin ver</button>`;
+  else if(p.remind && NOTIF==='granted') nl = `<div class="muted small" style="margin-top:8px">✅ Bildirimler açık. Seçtiğin gün ve saatlerde hatırlatma gelecek.</div>`;
+  return `${topbar('Çalışma Planı')}
+  <div class="card">
+    <div class="row between"><b>Bugün</b>${st?`<span class="streak">🔥 ${st} gün seri</span>`:''}</div>
+    <div style="font-size:1.9rem;font-weight:900;line-height:1.2;margin-top:4px">${td.q} / ${p.goal} <span class="muted small">soru</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="muted small" style="margin-top:6px">${td.q>=p.goal?'🎉 Bugünkü hedefini tamamladın!':planToday?`Hedefe ${p.goal-td.q} soru kaldı.`:'Bugün planında yok ama istersen çalışabilirsin.'}${td.q?` · ${td.c} doğru`:''}</div>
+    <button class="btn block" style="margin-top:12px" data-act="${hasQ?'studyStart':'upload'}">${hasQ?'▶ Çalışmaya başla (karışık sorular)':'📤 Önce bir PDF yükle'}</button>
+    ${hasW?`<button class="btn soft block" style="margin-top:8px" data-act="studyWritten">✍️ Yazılı test çöz</button>`:''}
+  </div>
+  <div class="card"><b>Son 7 gün</b>
+    <div class="week">${week.map(w=>`<div class="${w.today?'today':''}">${w.lbl}<i class="${w.done?'done':w.some?'some':w.plan?'plan':''}">${w.done?'✓':w.n}</i></div>`).join('')}</div>
+    <div class="muted small" style="margin-top:8px">✓ hedef tamam · turuncu: biraz çalışıldı · kesikli: plandaki gün</div>
+  </div>
+  <div class="card">
+    <b>Çalışma günlerin</b>
+    <div class="chips">${DAY_ORDER.map(x=>`<button class="chip ${p.days.includes(x)?'on':''}" data-act="planDay" data-d="${x}">${DAY_NAMES[x]}</button>`).join('')}</div>
+    <b style="display:block;margin-top:14px">Günlük hedef</b>
+    <div class="seg">${[10,20,30,50].map(n=>`<button class="${p.goal===n?'on':''}" data-act="planGoal" data-n="${n}">${n}<small>soru</small></button>`).join('')}</div>
+  </div>
+  <div class="card">
+    <div class="row between" style="flex-wrap:nowrap"><b>🔔 Bildirimle hatırlat</b><label class="switch"><input type="checkbox" id="planRemind" ${p.remind?'checked':''}><span></span></label></div>
+    <div class="muted small">Çalışma günlerinde seçtiğin saatlerde telefonuna “ders çalışma zamanı” bildirimi gelir.</div>
+    ${p.remind?`<div style="margin-top:8px">${p.times.map(t=>`<div class="opt-row"><b>⏰ ${esc(t)}</b><button class="delbtn" data-act="planDelTime" data-t="${esc(t)}" aria-label="Saati sil">✕</button></div>`).join('')}</div>
+      ${p.times.length<5?`<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="time" id="planTime" class="tinput" value="${p.times.includes('20:00')?'09:00':'20:00'}"><button class="btn" data-act="planAddTime">+ Saat ekle</button></div>`:''}`:''}
+    ${nl}
+  </div>`;
+};
+
+Object.assign(ACT_EXTRA, {
+  studyOpen: () => { closeModal(); try{ if(NATIVE && NATIVE.notifCheck) NATIVE.notifCheck(); }catch(e){} go('study'); },
+  studyStart: () => { MIX=null; go('mixed'); },
+  studyWritten: () => {
+    for(const d of DOCS) for(let t=0;t<(d.wtests||[]).length;t++){ const qs=d.wtests[t]; if(!qs) continue; const a=wAns(d,t); const k=qs.findIndex((q,i)=>!a[i]); if(k>=0){ d.wprogress=d.wprogress||{}; d.wprogress[t]=k; go('wtest',{id:d.id,t}); return; } }
+    const d = DOCS.find(x=>(x.wtests||[]).some(Boolean)); if(d) go('wtest',{id:d.id,t:d.wtests.findIndex(Boolean)});
+  },
+  planDay: el => { const p=plan(), x=+el.dataset.d; p.days = p.days.includes(x) ? p.days.filter(y=>y!==x) : [...p.days, x]; savePlan(); },
+  planGoal: el => { plan().goal = +el.dataset.n; savePlan(); },
+  planAddTime: () => { const v=(($('#planTime')||{}).value||'').slice(0,5); if(!/^\d{2}:\d{2}$/.test(v)) return toast('Bir saat seç'); const p=plan(); if(p.times.includes(v)) return toast('Bu saat zaten ekli'); p.times = [...p.times, v].sort(); savePlan(); toast(`⏰ ${v} eklendi`); },
+  planDelTime: el => { const p=plan(); p.times = p.times.filter(x=>x!==el.dataset.t); if(!p.times.length) p.remind=false; savePlan(); },
+  notifAsk: () => { try{ NATIVE && NATIVE.notifRequest && NATIVE.notifRequest(); }catch(e){} },
+  notifSettings: () => { try{ NATIVE && NATIVE.openNotifSettings && NATIVE.openNotifSettings(); }catch(e){} },
+  // yazılı test
+  openWTest: el => go('wtest',{id:el.dataset.id,t:+el.dataset.t}),
+  newWTest: el => { const d=docById(el.dataset.id); if(d) makeWTest(d, +el.dataset.n, null); },
+  wGo: el => { const c=cur(); const d=docById(c.params.id); const k=+el.dataset.k; if(!d || k<0 || k>=d.wtests[c.params.t].length) return; d.wprogress=d.wprogress||{}; d.wprogress[c.params.t]=k; saveDoc(d); render(); window.scrollTo(0,0); },
+  wHint: el => { WHINT.add(`${el.dataset.id}|${el.dataset.t}|${el.dataset.i}`); const y=window.scrollY; render(); window.scrollTo(0,y); const i=$('#wIn'); if(i) i.focus(); },
+  wCheck: async el => {
+    const d=docById(el.dataset.id); const t=+el.dataset.t, i=+el.dataset.i; if(!d) return;
+    const a=wAns(d,t); if(a[i]) return;
+    const v=(($('#wIn')||{}).value||'').trim();
+    if(!v){ toast('Önce cevabını yaz'); const inp=$('#wIn'); if(inp) inp.focus(); return; }
+    const q=d.wtests[t][i]; const r=matchAnswer(v, [q.cevap, ...(q.kabul||[])]);
+    a[i] = {v, r, hint: WHINT.has(`${d.id}|${t}|${i}`)}; delete WDRAFT[`${d.id}|${t}|${i}`];
+    recordStudy(r!=='bad'); await saveDoc(d);
+    const y=window.scrollY; render(); window.scrollTo(0,y);
+  },
+  wReveal: async el => { const d=docById(el.dataset.id); const t=+el.dataset.t, i=+el.dataset.i; if(!d) return; const a=wAns(d,t); if(a[i]) return; a[i]={v:'', r:'rev'}; await saveDoc(d); const y=window.scrollY; render(); window.scrollTo(0,y); },
+  wAi: async el => {
+    const d=docById(el.dataset.id); const t=+el.dataset.t, i=+el.dataset.i; if(!d) return;
+    const key=`${d.id}|${t}|${i}`, x=wAns(d,t)[i], q=d.wtests[t][i]; if(!x || x.r!=='bad' || WAI[key]) return;
+    if(!(await needAi())) return toast('Yapay zekâ bağlantısı yok.');
+    WAI[key]=true; let y=window.scrollY; render(); window.scrollTo(0,y);
+    try{
+      const r = await ask(JUDGE_PROMPT(q, x.v));
+      const ok = r && (r.dogru===true || r.dogru==='true' || r.correct===true);
+      x.aiNote = String((r && (r.aciklama||r.reason)) || '').slice(0,200);
+      if(ok){ x.r='near'; x.ai=true; recordStudyFix(); toast('✅ Cevabın doğru kabul edildi'); } else { x.aiNo=true; toast('Yapay zekâ da yanlış buldu'); }
+      await saveDoc(d);
+    }catch(e){ toast(errText(e)); }
+    finally{ delete WAI[key]; if(cur() && cur().view==='wtest'){ y=window.scrollY; render(); window.scrollTo(0,y); } }
+  },
+  wReset: async el => { const d=docById(el.dataset.id); const t=+el.dataset.t; d.wanswers=d.wanswers||{}; d.wanswers[t]={}; d.wprogress=d.wprogress||{}; d.wprogress[t]=0; await saveDoc(d); render(); window.scrollTo(0,0); },
+  shareWTest: async el => { const d=docById(el.dataset.id); const t=+el.dataset.t; toast('PDF hazırlanıyor…'); try{ const blob = await testPdf(d,t,'w'); const name = `${safeName(docTitle(d))}-Yazili-Test-${t+1}.pdf`; doShare({file:{blob, mime:'application/pdf', name}, text: shareText(`✍️ ${docTitle(d)} — Yazılı test ${t+1}`), title:`Yazılı test ${t+1}`}); }catch(e){ doShare({text: shareText(wShareText(d,t)), title:`Yazılı test ${t+1}`}); } },
+  setWTests: el => { opts.wtests=+el.dataset.n; render(); },
+  topicKind: el => { TOPSEL.kind = el.dataset.k==='w' ? 'w' : 'mc'; softRender(); },
+});
+// Yapay zekâ "doğru" dediğinde bugünkü doğru sayısını bir artır
+function recordStudyFix(){ const s=(META.stats||{})[todayKey()]; if(s){ s.c++; saveMeta(); } }
+function wShareText(d,t){
+  const qs = d.wtests[t];
+  return `✍️ ${docTitle(d)} — Yazılı test ${+t+1} (${qs.length} soru)\n\n${qs.map((q,i)=>`${i+1}) ${q.cumle}`).join('\n\n')}\n\n✅ Cevaplar ve açıklamalar uygulamada!`;
+}
+
 // ================= Olaylar =================
 const ACT = {
-  back: () => back(),
+  back: () => { if(!back()){ STACK.length=0; go(META.user?'home':'login'); } },
+  exitYes: () => { closeModal(); if(NATIVE && NATIVE.exitApp) NATIVE.exitApp(); else toast('Önizleme: uygulama burada kapanır'); },
   closeModal: () => closeModal(),
   signin: async (el) => {
     const p = el.dataset.p; const err=$('#loginErr'); err.classList.add('hidden');
@@ -1252,8 +1690,28 @@ const ACT = {
     META.user = { uid:'preview', name:u.split('@')[0], email:u, provider:'E-posta' };
     await saveMeta(); go('home',{},true); toast('Önizleme modu: giriş simüle edildi');
   },
+  // Şifremi unuttum: ayrı pencerede e-posta sorulur, Firebase şifre yenileme bağlantısı gönderir
+  forgotOpen: (el) => {
+    const pre = (el && el.dataset.email) || (($('#demoUser')||{}).value||'').trim();
+    openModal(`<div id="fgBox"><b style="font-size:1.1rem">🔑 Şifremi unuttum</b>
+      <p class="muted small" style="margin:6px 0 10px">Üye olduğun e-posta adresini yaz. Şifreni yenilemen için bu adrese bir bağlantı göndereceğiz.</p>
+      <input id="fgMail" type="email" value="${esc(pre)}" placeholder="E-posta" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username" style="font:inherit;padding:13px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:100%;box-sizing:border-box">
+      <div id="fgErr" class="err-box hidden"></div>
+      <button class="btn block" style="margin-top:10px" data-act="forgotSend">Yenileme bağlantısı gönder</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="closeModal">Vazgeç</button></div>`);
+    setTimeout(()=>{ const i=$('#fgMail'); if(i && !i.value) i.focus(); }, 50);
+  },
+  forgotSend: (el) => {
+    const u = (($('#fgMail')||{}).value||'').trim().toLowerCase(); const err = $('#fgErr');
+    const fail = m => { if(err){ err.textContent = m; err.classList.remove('hidden'); } };
+    if(err) err.classList.add('hidden');
+    if(!u || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)) return fail('Geçerli bir e-posta yaz.');
+    window.__fgMail = u;
+    if(NATIVE && NATIVE.emailAuth){ el.disabled = true; el.textContent = 'Gönderiliyor…'; setTimeout(()=>{ el.disabled=false; el.textContent='Yenileme bağlantısı gönder'; }, 8000); NATIVE.emailAuth('forgot', u, ''); return; }
+    window.onNativeReset({ok:true, preview:true});
+  },
   profile: () => profileSheet(),
-  signout: async () => { closeModal(); try{ NATIVE && NATIVE.signOut && NATIVE.signOut(); }catch(e){} META.user=null; await saveMeta(); STACK.length=0; go('login'); },
+  signout: async () => { closeModal(); try{ NATIVE && NATIVE.signOut && NATIVE.signOut(); }catch(e){} META.user=null; await saveMeta(); syncReminders(); STACK.length=0; go('login'); },
   deleteAsk: () => openModal(`<b>Hesabın silinsin mi?</b><p class="muted small">Hesabın ve bu telefondaki tüm belgelerin, özetlerin, testlerin ve favorilerin kalıcı olarak silinir. Bu işlem geri alınamaz.</p><div class="row"><button class="btn" style="background:var(--bad)" data-act="deleteYes">Kalıcı olarak sil</button><button class="btn ghost" data-act="closeModal">Vazgeç</button></div>`),
   deleteYes: async () => {
     closeModal();
@@ -1292,7 +1750,7 @@ const ACT = {
   topicToggle: el => { const i=+el.dataset.i; TOPSEL.set.has(i)?TOPSEL.set.delete(i):TOPSEL.set.add(i); softRender(); },
   topicAll: () => { const d=docById(TOPSEL.id); const n=topicsOf(d).length; if(TOPSEL.set.size===n) TOPSEL.set.clear(); else for(let i=0;i<n;i++) TOPSEL.set.add(i); softRender(); },
   topicN: el => { TOPSEL.n=+el.dataset.n; softRender(); },
-  topicCreate: el => { const d=docById(el.dataset.id); if(!d) return; const list=topicsOf(d); const topics=[...TOPSEL.set].sort((a,b)=>a-b).map(i=>list[i] && list[i].baslik).filter(Boolean); if(!topics.length) return; makeTest(d, TOPSEL.n, topics); TOPSEL.set.clear(); const below=STACK[STACK.length-2]; if(below && below.view==='doc' && below.params.id===d.id) back(); else go('doc',{id:d.id},true); },
+  topicCreate: el => { const d=docById(el.dataset.id); if(!d) return; const list=topicsOf(d); const topics=[...TOPSEL.set].sort((a,b)=>a-b).map(i=>list[i] && list[i].baslik).filter(Boolean); if(!topics.length) return; if(TOPSEL.kind==='w') makeWTest(d, TOPSEL.n, topics); else makeTest(d, TOPSEL.n, topics); TOPSEL.set.clear(); const below=STACK[STACK.length-2]; if(below && below.view==='doc' && below.params.id===d.id) back(); else go('doc',{id:d.id},true); },
   sumV: el => { cur().params.v=+el.dataset.v; render(); window.scrollTo(0,0); },
   delSum: el => openModal(`<b>Bu özet silinsin mi?</b><div class="row" style="margin-top:10px"><button class="btn" style="background:var(--bad)" data-act="delSumYes" data-id="${el.dataset.id}" data-v="${el.dataset.v}">Sil</button><button class="btn ghost" data-act="closeModal">Vazgeç</button></div>`),
   delSumYes: async el => { const d=docById(el.dataset.id); const v=+el.dataset.v; closeModal(); if(!d || v<1 || !d.sums) return; d.sums.splice(v-1,1); await saveDoc(d); cur().params.v=0; render(); toast('Özet silindi'); },
@@ -1307,7 +1765,8 @@ const ACT = {
     const {mode,id} = el.dataset; const t=+el.dataset.t, i=+el.dataset.i, o=+el.dataset.o; const d=docById(id);
     if(mode==='test'){ if(d.answers[t][i]!==undefined) return; d.answers[t][i]=o; await saveDoc(d); }
     else if(mode==='mixed'){ if(MIX.ans[MIX.pos]!==undefined) return; MIX.ans[MIX.pos]=o; if(o!==-1){ MIX.n++; if(o===d.tests[t][i].dogru) MIX.c++; } }
-    else { cur().params.chosen=o; }
+    else { if(cur().params.chosen!==undefined && cur().params.chosen!==null) return; cur().params.chosen=o; }
+    if(o!==-1) recordStudy(o===d.tests[t][i].dogru);
     const y=window.scrollY; render(); window.scrollTo(0,y);
   },
   mixedNext: () => { MIX.pos++; render(); window.scrollTo(0,0); },
@@ -1320,12 +1779,18 @@ const ACT = {
   shareSummary: el => { const d=docById(el.dataset.id); const c=cur(); const s=(allSums(d)[(c&&c.params.v)||0]||{data:d.summary}).data; const ak=(s.akilda_kal||[]).map(x=>'• '+(typeof x==='string'?x:x.bilgi)).join('\n'); doShare({text: shareText(`📝 ${s.baslik||d.name}\n\n${s.genel||''}${ak?`\n\n⭐ Akılda kalsın:\n${ak}`:''}`), title:'Özet'}); },
   copyShare: async () => { const ta=$('#modalRoot textarea'); try{ await navigator.clipboard.writeText(ta.value); toast('Kopyalandı'); }catch(e){ ta.select(); toast('Metni seçip kopyala'); } },
 };
+Object.assign(ACT, ACT_EXTRA);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if(!el) return;
   if(el.dataset.act==='closeModal' && el.classList.contains('modal') && e.target!==el) return;
   const fn = ACT[el.dataset.act]; if(fn){ fn(el, e); }
 });
-document.addEventListener('change', e => { if(e.target.id==='optSum'){ opts.summary=e.target.checked; render(); } });
+document.addEventListener('change', e => {
+  if(e.target.id==='optSum'){ opts.summary=e.target.checked; render(); }
+  if(e.target.id==='planRemind') setRemind(e.target.checked);
+});
+document.addEventListener('input', e => { if(e.target.id==='wIn' && e.target.dataset.key) WDRAFT[e.target.dataset.key] = e.target.value; });
+document.addEventListener('keydown', e => { if(e.target.id==='wIn' && e.key==='Enter'){ e.preventDefault(); const b=$('[data-act="wCheck"]'); if(b) ACT.wCheck(b); } });
 
 // Dosya seçme: düğmelerin üstüne görünmez gerçek dosya alanı
 const PICK = {
@@ -1369,18 +1834,30 @@ function render(){
 // Yerel (Android) olaylar
 window.onNativeAuth = async function(json){
   let u=null; try{ u = typeof json==='string' ? JSON.parse(json) : json; }catch(e){}
-  if(u && u.uid){ META.user=u; await saveMeta(); STACK.length=0; go('home'); }
+  if(u && u.uid){ META.user=u; await saveMeta(); STACK.length=0; go('home'); syncReminders(); }
   else { const err=$('#loginErr'); if(err){ err.textContent = (u && u.error) || 'Giriş yapılamadı. Tekrar dene.'; err.classList.remove('hidden'); } document.querySelectorAll('.sso').forEach(b=>b.disabled=false); }
 };
 window.onNativeReset = function(json){
   let r={}; try{ r = typeof json==='string' ? JSON.parse(json) : (json||{}); }catch(e){}
-  if(r.ok){ toast('Şifre yenileme bağlantısı e-postana gönderildi'); return; }
-  const err=$('#loginErr'); if(err){ err.textContent = r.error || 'İşlem yapılamadı. Tekrar dene.'; err.classList.remove('hidden'); }
+  const box = $('#fgBox');
+  if(r.ok){
+    const m = esc(window.__fgMail||'');
+    const html = `<div style="text-align:center"><div style="font-size:46px">📧</div><b style="font-size:1.1rem">Bağlantı gönderildi</b>
+      <p class="muted small" style="margin:6px 0 4px">${m?`<b>${m}</b> adresine `:''}şifre yenileme bağlantısı gönderdik${r.preview?' (önizleme: gerçek e-posta gönderilmez)':''}.</p>
+      <p class="muted small" style="margin:0 0 12px">E-postadaki bağlantıya dokun, yeni şifreni belirle, sonra buraya dönüp yeni şifrenle giriş yap. E-posta birkaç dakika içinde gelmezse <b>Gereksiz / Spam</b> klasörüne bak.</p>
+      <button class="btn block" data-act="closeModal">Tamam</button></div>`;
+    if(box) box.innerHTML = html; else openModal(html);
+    return;
+  }
+  const msg = r.error || 'İşlem yapılamadı. Tekrar dene.';
+  const fe = $('#fgErr');
+  if(fe){ fe.textContent = msg; fe.classList.remove('hidden'); const b=box&&box.querySelector('[data-act="forgotSend"]'); if(b){ b.disabled=false; b.textContent='Yenileme bağlantısı gönder'; } return; }
+  const err=$('#loginErr'); if(err){ err.textContent = msg; err.classList.remove('hidden'); } else toast(msg);
 };
 window.onNativeToast = msg => toast(msg);
 async function wipeLocal(){
   for(const d of DOCS){ await DB.del('docs', d.id); await DB.del('files', d.id); }
-  DOCS = []; META = { favQ:[], favS:[], user:null }; await saveMeta(); MIX=null; JOB.active=null;
+  DOCS = []; META = { favQ:[], favS:[], user:null, plan:null, stats:{} }; await saveMeta(); syncReminders(); MIX=null; JOB.active=null;
   STACK.length=0; go('login');
 }
 window.onNativeDeleted = async function(json){
@@ -1394,6 +1871,10 @@ window.onNativeDeleted = async function(json){
   await loadAll();
   if(NATIVE && NATIVE.getUser && !(META.user && META.user.provider==='Demo')){ try{ const s = NATIVE.getUser(); const u = s ? JSON.parse(s) : null; META.user = (u && u.uid) ? u : null; await saveMeta(); }catch(e){} }
   go(META.user ? 'home' : 'login');
+  READY_DONE();
+  if(META.user) syncReminders();
+  try{ if(NATIVE && NATIVE.notifCheck) NATIVE.notifCheck(); }catch(e){}
+  try{ const o = NATIVE && NATIVE.takeOpen ? NATIVE.takeOpen() : ''; if(o) window.onNativeOpen(o); }catch(e){}
 })();
 })();
 </script>

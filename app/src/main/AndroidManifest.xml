@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Çalışma planı hatırlatıcıları -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <application
       android:label="Yükle Detayla"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher"
       android:theme="@style/AppTheme"
       android:allowBackup="true"
-      android:enableOnBackInvokedCallback="false">
+      android:enableOnBackInvokedCallback="true">
     <activity android:name=".MainActivity" android:exported="true"
+        android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|keyboardHidden"
         android:windowSoftInputMode="adjustResize">
       <intent-filter>
@@ -16,6 +20,15 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <receiver android:name=".ReminderReceiver" android:exported="false" />
+    <receiver android:name=".BootReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
     <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${admobAppId}" />
     <provider android:name="androidx.core.content.FileProvider"
         android:authorities="${applicationId}.files" android:exported="false"

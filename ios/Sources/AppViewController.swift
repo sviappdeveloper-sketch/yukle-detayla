@@ -8,6 +8,7 @@ import FirebaseAuth
 import GoogleSignIn
 import GoogleMobileAds
 import UserMessagingPlatform
+import UserNotifications
 
 // =====================================================================
 // Yükle Detayla iOS kabuğu
@@ -37,6 +38,10 @@ final class AppViewController: UIViewController {
   private var appleStartedAt = Date.distantPast
   private var appleRetried = false
 
+  // bildirim (çalışma planı): bildirime dokununca açılacak ekran
+  private var pendingOpen = ""
+  private var pageLoaded = false
+
   override var preferredStatusBarStyle: UIStatusBarStyle { .default }
 
   override func viewDidLoad() {
@@ -62,6 +67,7 @@ final class AppViewController: UIViewController {
     web.navigationDelegate = self
     web.uiDelegate = self
     view.addSubview(web)
+    UNUserNotificationCenter.current().delegate = self
     web.load(URLRequest(url: URL(string: "\(Self.scheme)://app/index.html")!))
   }
 
@@ -82,7 +88,12 @@ final class AppViewController: UIViewController {
         getIdToken: function(i){ post({a:'idToken', i:String(i)}); },
         shareImage: function(b, t){ post({a:'shareImage', b:String(b), t:String(t||'')}); },
         shareText: function(t){ post({a:'shareText', t:String(t||'')}); },
-        shareFile: function(b, m, n, t){ post({a:'shareFile', b:String(b), m:String(m||''), n:String(n||''), t:String(t||'')}); }
+        shareFile: function(b, m, n, t){ post({a:'shareFile', b:String(b), m:String(m||''), n:String(n||''), t:String(t||'')}); },
+        setReminders: function(j){ post({a:'setReminders', j:String(j||'')}); },
+        notifCheck: function(){ post({a:'notifCheck'}); },
+        notifRequest: function(){ post({a:'notifRequest'}); },
+        openNotifSettings: function(){ post({a:'notifSettings'}); },
+        takeOpen: function(){ return ''; }
       };
     })();
     """
@@ -137,8 +148,74 @@ final class AppViewController: UIViewController {
       var items: [Any] = [url]
       if let t = body["t"] as? String, !t.isEmpty { items.append(t) }
       share(items)
+    case "setReminders":
+      scheduleReminders(body["j"] as? String ?? "")
+    case "notifCheck":
+      sendNotifStatus()
+    case "notifRequest":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] _, _ in
+        self?.sendNotifStatus()
+      }
+    case "notifSettings":
+      var s = UIApplication.openSettingsURLString
+      if #available(iOS 16.0, *) { s = UIApplication.openNotificationSettingsURLString }
+      if let u = URL(string: s) { DispatchQueue.main.async { UIApplication.shared.open(u) } }
     default: break
     }
+  }
+
+  // ---------------- çalışma planı hatırlatıcıları ----------------
+  // JSON: {"on":true,"title":"...","items":[{"h":20,"m":0,"days":[1,2,3,4,5]}],"msgs":["..."]}  (days: 0 = Pazar)
+  private func scheduleReminders(_ json: String) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { [weak self] reqs in
+      center.removePendingNotificationRequests(withIdentifiers: reqs.map { $0.identifier }.filter { $0.hasPrefix("yd-rem-") })
+      guard let data = json.data(using: .utf8),
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            (o["on"] as? Bool) == true,
+            let items = o["items"] as? [[String: Any]], !items.isEmpty else { return }
+      let title = (o["title"] as? String) ?? "Yükle Detayla"
+      let msgs = ((o["msgs"] as? [String]) ?? []).filter { !$0.isEmpty }
+      center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+        self?.sendNotifStatus()
+        guard granted else { return }
+        var n = 0
+        for (k, it) in items.enumerated() {
+          let h = (it["h"] as? Int) ?? 20, m = (it["m"] as? Int) ?? 0
+          for day in (it["days"] as? [Int]) ?? [] where n < 60 && day >= 0 && day <= 6 {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = msgs.isEmpty ? "📚 Ders çalışma zamanı!" : msgs[n % msgs.count]
+            content.sound = .default
+            content.userInfo = ["open": "study"]
+            var comps = DateComponents()
+            comps.weekday = day + 1   // 1 = Pazar
+            comps.hour = h; comps.minute = m
+            let trig = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+            center.add(UNNotificationRequest(identifier: "yd-rem-\(k)-\(day)", content: content, trigger: trig))
+            n += 1
+          }
+        }
+      }
+    }
+  }
+
+  private func sendNotifStatus() {
+    UNUserNotificationCenter.current().getNotificationSettings { [weak self] st in
+      let s: String
+      switch st.authorizationStatus {
+      case .authorized, .provisional, .ephemeral: s = "granted"
+      case .denied: s = "denied"
+      default: s = "default"
+      }
+      self?.js("window.onNativeNotif && window.onNativeNotif('\(s)')")
+    }
+  }
+
+  private func openFromNotification(_ what: String) {
+    guard !what.isEmpty else { return }
+    if pageLoaded { js("window.onNativeOpen && window.onNativeOpen(\(Self.jsString(what)))") }
+    else { pendingOpen = what }
   }
 
   private func share(_ items: [Any]) {
@@ -454,6 +531,19 @@ extension AppViewController: ASAuthorizationControllerDelegate, ASAuthorizationC
   }
 }
 
+// Bildirimler: uygulama açıkken de göster, dokununca çalışma ekranını aç
+extension AppViewController: UNUserNotificationCenterDelegate {
+  func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                              withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    if #available(iOS 14.0, *) { completionHandler([.banner, .list, .sound]) } else { completionHandler([.alert, .sound]) }
+  }
+  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                              withCompletionHandler completionHandler: @escaping () -> Void) {
+    let what = (response.notification.request.content.userInfo["open"] as? String) ?? ""
+    DispatchQueue.main.async { [weak self] in self?.openFromNotification(what); completionHandler() }
+  }
+}
+
 // WKUserContentController denetleyiciyi güçlü tutar; döngüyü kırmak için zayıf aracı
 private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
   weak var target: AppViewController?
@@ -478,6 +568,14 @@ extension AppViewController: WKNavigationDelegate, WKUIDelegate {
     decisionHandler(.cancel)
   }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    pageLoaded = true
+    if !pendingOpen.isEmpty {
+      let o = pendingOpen; pendingOpen = ""
+      // web tarafı açılışta verileri yükler; onNativeOpen hazır olmayı kendisi bekler
+      js("window.onNativeOpen && window.onNativeOpen(\(Self.jsString(o)))")
+    }
+  }
 }
 
 // Uygulama içindeki public/ klasörünü "yukle://app/..." adresinden sunar

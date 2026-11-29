@@ -15,13 +15,17 @@ GitHub: `sviappdeveloper-sketch/yukle-detayla` (herkese açık depo; APK'lar üc
 - **Bu dosyayı güncel tut:** Her oturumun sonunda yaptığın işi tarihiyle "Son işlemler" bölümünün en üstüne ekle, "Bekleyen işler" bölümünü güncelle, sonra commit'leyip push'la.
 
 ## Uygulama durumu
-- Kullanıcı PDF yüklüyor, uygulama yapay zekâ ile özet ve test üretiyor. Sürüm **1.2**.
+- Kullanıcı PDF yüklüyor, uygulama yapay zekâ ile özet ve test üretiyor. Sürüm **1.3**.
+- Web arayüzü tek dosya: `app/src/main/assets/index.html` (iOS derlemesinde `ios/public` olarak kopyalanır). Android köprüsü `window.Android` (MainActivity.Bridge), iOS aynı adla `AppViewController.bridgeJS` içinde.
+- Hatırlatıcılar: Android `Reminders.java` + `ReminderReceiver` + `BootReceiver` (AlarmManager, POST_NOTIFICATIONS izni); iOS `UNUserNotificationCenter` (yd-rem-* kimlikleri). Ayarlar web tarafında `META.plan`, günlük sayaç `META.stats`.
+- Geri tuşu: web `window.appBack` her zaman true döner; ana menü/girişte çıkış onayı sorar, "Evet" → `Android.exitApp()`. Android 13+ için OnBackInvokedCallback (manifestte enableOnBackInvokedCallback=true).
 - Android tarafı Gradle ile, iOS tarafı `ios/` klasöründe. Yapay zekâ sunucusu `worker/` klasöründe. Sunucu yalnızca giriş yapmış üyelere, kişi başı günlük sınırla hizmet veriyor.
 - Gerçek AdMob reklam kimlikleri kullanılıyor (test reklamı değil).
 - GitHub Actions iş akışları: `android-apk.yml` (APK ve AAB), `appstore.yml`, `appstore-gonder.yml`, `testflight.yml`.
 - Dallar: main, aab, apk-build, play-api-36.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-11-29: Sürüm 1.3: (1) Şifremi unuttum ayrı pencere oldu, giriş ekranında her zaman görünür; e-posta üyeleri profilden şifre değiştirebilir. (2) Geri tuşu bir önceki ekrana, sonunda ana menüye döner; ana menüde ve girişte "Uygulamadan çıkmak istiyor musun?" sorulur. (3) Çalışma Planı ekranı: çalışma günleri, günlük soru hedefi, seri (🔥), son 7 gün, karışık sorularla çalışmaya başla. (4) Bildirim hatırlatıcısı: seçilen gün ve saatlerde (en fazla 5 saat) bildirim; dokununca Çalışma Planı açılır. (5) Yazılı test (boşluk doldurma): yüklemede, belge sayfasında ve konulara göre test ekranında üretilir; ipucu, cevabı gör, PDF paylaşımı. Cevap kontrolü esnek: büyük/küçük harf, Türkçe harfler, ekler, küçük yazım hataları, rakam/yazı ve "kabul" listesi doğru sayılır; sayılar tam eşleşmeli. Yanlışta "yapay zekâ değerlendirsin" düğmesi var.
 - 2026-11-26: İletişim e-postası iletisim@sviapp.com oldu.
 - 2026-11-26: TestFlight'a sitaresivi@icloud.com test kullanıcısı olarak eklendi; gerekirse dış test grubu kuruluyor.
 - 2026-11-26: Giriş ekranında "E-posta ile giriş" düğmesi, Google ve Apple düğmeleri kadar belirgin yapıldı.
@@ -31,4 +35,5 @@ GitHub: `sviappdeveloper-sketch/yukle-detayla` (herkese açık depo; APK'lar üc
 - 2026-11-19: 1.2 sürümü: PDF'de iki parmakla yakınlaştırma, PDF silme, Belgelerim, kısa/uzun/yeni özet, kısa/uzun/yeni test ve konulara göre test. App Store derlemesi GitHub Actions'a taşındı.
 
 ## Bekleyen işler / kontrol edilecekler
+- 1.3'ü telefonda dene: bildirim izni, hatırlatmanın geldiği saat, bildirime dokununca açılış, geri tuşu ve çıkış onayı. Sonra Play Console'a AAB, App Store'a 1.3 gönder.
 - 1.2'nin App Store'daki inceleme ve yayın durumunu App Store Connect'ten kontrol et.

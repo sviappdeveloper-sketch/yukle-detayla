@@ -62,6 +62,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 1001;
     private static final int REQ_CAMERA = 1002;
+    private static final int REQ_NOTIF = 1003;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -71,6 +72,8 @@ public class MainActivity extends Activity {
     private boolean pendingDelete = false;
     private boolean adsStarted = false;
     private ConsentInformation consent;
+    private String pendingOpen = "";
+    private boolean pageLoaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +100,11 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageLoaded = true;
             }
         });
 
@@ -149,6 +157,9 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {}
 
+        registerBack();
+        Reminders.createChannel(this);
+        handleOpenIntent(getIntent());
         web.loadUrl("file:///android_asset/index.html");
     }
 
@@ -483,6 +494,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void emailAuth(String kind, String email, String pass) {
             runOnUiThread(() -> MainActivity.this.emailAuth(kind, email, pass));
         }
+        @JavascriptInterface public void setReminders(String json) { Reminders.save(MainActivity.this, json); }
+        @JavascriptInterface public void notifCheck() { runOnUiThread(MainActivity.this::sendNotif); }
+        @JavascriptInterface public void notifRequest() { runOnUiThread(MainActivity.this::requestNotif); }
+        @JavascriptInterface public void openNotifSettings() { runOnUiThread(MainActivity.this::openNotifSettings); }
+        @JavascriptInterface public String takeOpen() { String o = pendingOpen; pendingOpen = ""; return o == null ? "" : o; }
+        @JavascriptInterface public void exitApp() { runOnUiThread(MainActivity.this::finish); }
         @JavascriptInterface public void shareImage(String b64, String text) { MainActivity.this.shareImage(b64, text); }
         @JavascriptInterface public void shareText(String text) { MainActivity.this.shareText(text); }
         @JavascriptInterface public void shareFile(String b64, String mime, String name, String text) { MainActivity.this.shareFile(b64, mime, name, text); }
@@ -529,10 +546,109 @@ public class MainActivity extends Activity {
         cameraUri = null;
     }
 
+    // ===================== Bildirimler (çalışma planı) =====================
+    private void handleOpenIntent(Intent i) {
+        if (i == null) return;
+        String o = i.getStringExtra("open");
+        if (o != null && !o.isEmpty()) {
+            pendingOpen = o;
+            i.removeExtra("open");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenIntent(intent);
+        if (pageLoaded && !pendingOpen.isEmpty()) {
+            String o = pendingOpen;
+            pendingOpen = "";
+            js("window.onNativeOpen && window.onNativeOpen(" + JSONObject.quote(o) + ")");
+        }
+    }
+
+    private String notifStatus() {
+        if (Reminders.canNotify(this)) return "granted";
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            boolean asked = getSharedPreferences("yd_reminders", MODE_PRIVATE).getBoolean("asked", false);
+            if (!asked || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) return "default";
+        }
+        return "denied";
+    }
+
+    private void sendNotif() {
+        js("window.onNativeNotif && window.onNativeNotif(" + JSONObject.quote(notifStatus()) + ")");
+    }
+
+    private void requestNotif() {
+        if (Reminders.canNotify(this)) { sendNotif(); return; }
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && "default".equals(notifStatus())) {
+            getSharedPreferences("yd_reminders", MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+            return;
+        }
+        sendNotif();   // kalıcı olarak kapalıysa web tarafı "ayarları aç" düğmesini gösterir
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIF) {
+            Reminders.scheduleNext(this);
+            sendNotif();
+        }
+    }
+
+    private void openNotifSettings() {
+        try {
+            Intent i;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else {
+                i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+            }
+            startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(this, "Ayarlar açılamadı", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pageLoaded) sendNotif();   // kullanıcı ayarlardan izni değiştirip döndüyse
+    }
+
+    // ===================== Geri tuşu =====================
+    // Geri tuşu/hareketi web tarafına (window.appBack) sorulur: bir önceki ekrana, sonunda ana menüye döner.
+    // Ana menüde "Çıkmak istiyor musun?" sorulur; uygulama yalnızca "Evet" ile kapanır (exitApp).
+    // Android 13+ (ve hedef API 36) için OnBackInvokedCallback, eski sürümler için onBackPressed kullanılır.
+    private boolean backBusy = false;
+
+    private void registerBack() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+    }
+
+    private void handleBack() {
+        if (web == null) { finish(); return; }
+        if (backBusy) return;
+        backBusy = true;
+        web.evaluateJavascript("(function(){try{return (window.appBack && window.appBack()) ? 'y' : 'n';}catch(e){return 'n';}})()", value -> {
+            backBusy = false;
+            if (value == null || !value.contains("y")) finish();
+        });
+    }
+
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("(window.appBack && window.appBack()) ? 'y' : 'n'", value -> {
-            if (value == null || !value.contains("y")) MainActivity.super.onBackPressed();
-        });
+        handleBack();
     }
 }
