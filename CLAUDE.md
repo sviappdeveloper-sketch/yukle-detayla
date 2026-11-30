@@ -25,6 +25,7 @@ GitHub: `sviappdeveloper-sketch/yukle-detayla` (herkese açık depo; APK'lar üc
 - Dallar: main, aab, apk-build, play-api-36.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-12-01: Kullanıcı isteğiyle mağazalara gönderildi. Play: 1.3 AAB (sürüm kodu 1019) kapalı test (alpha) kanalına yüklendi (hafiz-kardesim `play-yukle.yml`, uygulama=yukle-detayla). iOS: `appstore.yml` gonder=true ile 1.3.0 derlendi ve App Store Connect'e yüklendi; sürüm 1.3.0 açıldı. Ama Apple derlemeyi ~50 dk içinde işleyip göstermedi, bu yüzden incelemeye **gönderilemedi** (`appstore-gonder.yml` de 'bağlı derleme yok' dedi). Derleme görününce `appstore-gonder.yml` (gonder=true) yeniden çalıştırılmalı; Apple 'Invalid Binary' e-postası attıysa ona bak.
 - 2026-11-29: 1.3 APK derlendi (Actions #9, başarılı) ve kullanıcıya gönderildi. Claude masaüstü uygulamasının tarayıcısında GitHub hesabı açık; derleme oradan "Run workflow" ile başlatılabilir (GitHub bağlayıcısı oturum istiyor).
 - 2026-11-29: Sürüm 1.3: (1) Şifremi unuttum ayrı pencere oldu, giriş ekranında her zaman görünür; e-posta üyeleri profilden şifre değiştirebilir. (2) Geri tuşu bir önceki ekrana, sonunda ana menüye döner; ana menüde ve girişte "Uygulamadan çıkmak istiyor musun?" sorulur. (3) Çalışma Planı ekranı: çalışma günleri, günlük soru hedefi, seri (🔥), son 7 gün, karışık sorularla çalışmaya başla. (4) Bildirim hatırlatıcısı: seçilen gün ve saatlerde (en fazla 5 saat) bildirim; dokununca Çalışma Planı açılır. (5) Yazılı test (boşluk doldurma): yüklemede, belge sayfasında ve konulara göre test ekranında üretilir; ipucu, cevabı gör, PDF paylaşımı. Cevap kontrolü esnek: büyük/küçük harf, Türkçe harfler, ekler, küçük yazım hataları, rakam/yazı ve "kabul" listesi doğru sayılır; sayılar tam eşleşmeli. Yanlışta "yapay zekâ değerlendirsin" düğmesi var.
 - 2026-11-26: İletişim e-postası iletisim@sviapp.com oldu.
@@ -36,5 +37,6 @@ GitHub: `sviappdeveloper-sketch/yukle-detayla` (herkese açık depo; APK'lar üc
 - 2026-11-19: 1.2 sürümü: PDF'de iki parmakla yakınlaştırma, PDF silme, Belgelerim, kısa/uzun/yeni özet, kısa/uzun/yeni test ve konulara göre test. App Store derlemesi GitHub Actions'a taşındı.
 
 ## Bekleyen işler / kontrol edilecekler
+- App Store 1.3.0 incelemeye gönderilecek (bkz. 1 Aralık notu).
 - 1.3 APK'sını (Actions #9) telefonda dene: bildirim izni, hatırlatmanın geldiği saat, bildirime dokununca açılış, geri tuşu ve çıkış onayı. Sonra Play Console'a AAB, App Store'a 1.3 gönder.
 - 1.2'nin App Store'daki inceleme ve yayın durumunu App Store Connect'ten kontrol et.
