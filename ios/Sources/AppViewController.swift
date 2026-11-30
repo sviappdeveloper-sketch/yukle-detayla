@@ -149,12 +149,15 @@ final class AppViewController: UIViewController {
       if let t = body["t"] as? String, !t.isEmpty { items.append(t) }
       share(items)
     case "setReminders":
-      scheduleReminders(body["j"] as? String ?? "")
+      let j = body["j"] as? String ?? ""
+      whenTrackingSettled { [weak self] in self?.scheduleReminders(j) }
     case "notifCheck":
       sendNotifStatus()
     case "notifRequest":
-      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] _, _ in
-        self?.sendNotifStatus()
+      whenTrackingSettled { [weak self] in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] _, _ in
+          self?.sendNotifStatus()
+        }
       }
     case "notifSettings":
       var s = UIApplication.openSettingsURLString
@@ -441,26 +444,53 @@ final class AppViewController: UIViewController {
     requestTrackingIfNeeded()
   }
   private var trackingAsking = false
-  // İzleme izni her zaman açılışta sorulur (reklam kimlikleri henüz test olsa bile):
-  // App Store incelemesi ATT penceresinin görünmesini şart koşuyor. Reklamlar yine yalnızca
-  // gerçek AdMob kimlikleri yazılınca başlar.
+  private var trackingTries = 0
+  private var afterTrackingQueue: [() -> Void] = []
+  // İzleme izni (ATT) açılışta, giriş ekranından ÖNCE ve başka hiçbir pencere açık değilken sorulur.
+  // App Review 2.1 (iOS 27): pencere başka bir izin penceresiyle aynı anda istenirse ya da uygulama tam
+  // etkin değilken istenirse iOS onu sessizce atlar (.notDetermined döner). Bu yüzden:
+  //  - etkin olmayı ve açık pencere kalmamasını bekleriz,
+  //  - sonuç hâlâ .notDetermined ise birkaç kez yeniden deneriz,
+  //  - bildirim izni gibi diğer izinler ATT bitene kadar bekletilir (whenTrackingSettled).
   private func requestTrackingIfNeeded() {
     guard !trackingAsking else { return }
     guard ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { afterTracking(); return }
     trackingAsking = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
       guard let self = self else { return }
-      guard UIApplication.shared.applicationState == .active else { self.trackingAsking = false; return }
+      guard UIApplication.shared.applicationState == .active, self.presentedViewController == nil,
+            self.view.window != nil else {
+        self.trackingAsking = false; self.retryTracking(); return
+      }
       ATTrackingManager.requestTrackingAuthorization { [weak self] status in
         DispatchQueue.main.async {
           guard let self = self else { return }
           self.trackingAsking = false
-          if status != .notDetermined { self.afterTracking() }
+          if status == .notDetermined { self.retryTracking() } else { self.afterTracking() }
         }
       }
     }
   }
-  private func afterTracking() { if Self.adsReady && !askedConsent { askedConsent = true; setupAds() } }
+  private func retryTracking() {
+    guard trackingTries < 10 else { flushAfterTracking(); return }
+    trackingTries += 1
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in self?.requestTrackingIfNeeded() }
+  }
+  /// Bildirim izni gibi başka bir sistem penceresi açmadan önce çağrılır: ATT cevaplanana kadar bekletir.
+  private func whenTrackingSettled(_ f: @escaping () -> Void) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      if ATTrackingManager.trackingAuthorizationStatus != .notDetermined || self.trackingTries >= 10 { f() }
+      else { self.afterTrackingQueue.append(f); self.requestTrackingIfNeeded() }
+    }
+  }
+  private func flushAfterTracking() {
+    let q = afterTrackingQueue; afterTrackingQueue.removeAll(); q.forEach { $0() }
+  }
+  private func afterTracking() {
+    flushAfterTracking()
+    if Self.adsReady && !askedConsent { askedConsent = true; setupAds() }
+  }
   private func setupAds() {
     let info = ConsentInformation.shared
     info.requestConsentInfoUpdate(with: RequestParameters()) { [weak self] _ in
