@@ -7,8 +7,6 @@ if (file('google-services.json').exists()) {
 // AdMob kimlikleri (Yükle Detayla Android, gerçek kimlikler)
 def ADMOB_APP_ID = 'ca-app-pub-5425620592844224~1168197611'
 def ADMOB_INTERSTITIAL_ID = 'ca-app-pub-5425620592844224/4915870939'
-// Alt bant (banner) reklam birimi; boşsa alt bant gösterilmez
-def ADMOB_BANNER_ID = ''
 
 android {
   namespace 'com.mobihome.yukledetayla'
@@ -22,7 +20,6 @@ android {
     versionName "1.3"
     manifestPlaceholders = [admobAppId: ADMOB_APP_ID]
     buildConfigField "String", "ADMOB_INTERSTITIAL_ID", "\"${ADMOB_INTERSTITIAL_ID}\""
-    buildConfigField "String", "ADMOB_BANNER_ID", "\"${ADMOB_BANNER_ID}\""
   }
   signingConfigs {
     // Sabit imza: Google girişinin SHA-1 parmak izi her derlemede aynı kalsın

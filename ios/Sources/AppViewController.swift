@@ -20,12 +20,8 @@ final class AppViewController: UIViewController {
   static let scheme = "yukle"
   private var web: WKWebView!
 
-  // reklam: altta her zaman alt bant (banner); tam ekran reklam yalnızca web tarafı isteyince
-  // (belge oluşturma, yeni özet/test üretme, PDF/görsel paylaşma). Sonra sayfaya reklamBitti(1|0) bildirilir.
+  // reklam
   private var adsStarted = false, askedConsent = false
-  private var bant: BannerView?
-  private let bantKutu = UIView()
-  private var bantYukseklik: NSLayoutConstraint!
   private var inter: InterstitialAd?
   private var interLoading = false
   static var adsReady: Bool {
@@ -62,7 +58,7 @@ final class AppViewController: UIViewController {
                                                          injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
     web = WKWebView(frame: view.bounds, configuration: cfg)
-    web.translatesAutoresizingMaskIntoConstraints = false
+    web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     web.isOpaque = false
     web.backgroundColor = UIColor(named: "LaunchBG")
     web.scrollView.backgroundColor = UIColor(named: "LaunchBG")
@@ -71,21 +67,6 @@ final class AppViewController: UIViewController {
     web.navigationDelegate = self
     web.uiDelegate = self
     view.addSubview(web)
-    // alt bant reklam alanı: sayfanın altında, ana ekran çizgisinin hemen üstünde; reklam gelene kadar yüksekliği 0
-    bantKutu.translatesAutoresizingMaskIntoConstraints = false
-    bantKutu.backgroundColor = UIColor(named: "LaunchBG")
-    view.addSubview(bantKutu)
-    bantYukseklik = bantKutu.heightAnchor.constraint(equalToConstant: 0)
-    NSLayoutConstraint.activate([
-      web.topAnchor.constraint(equalTo: view.topAnchor),
-      web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      web.bottomAnchor.constraint(equalTo: bantKutu.topAnchor),
-      bantKutu.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      bantKutu.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      bantKutu.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-      bantYukseklik,
-    ])
     UNUserNotificationCenter.current().delegate = self
     web.load(URLRequest(url: URL(string: "\(Self.scheme)://app/index.html")!))
   }
@@ -523,25 +504,6 @@ final class AppViewController: UIViewController {
     adsStarted = true
     MobileAds.shared.start(completionHandler: nil)
     loadInter()
-    loadBant()
-  }
-  private func loadBant() {
-    guard adsStarted, bant == nil else { return }
-    let unit = (Bundle.main.object(forInfoDictionaryKey: "YDAdBanner") as? String) ?? ""
-    guard unit.hasPrefix("ca-app-pub-") else { return }
-    let gen = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-    let b = BannerView(adSize: currentOrientationAnchoredAdaptiveBanner(width: gen))
-    b.adUnitID = unit
-    b.rootViewController = self
-    b.delegate = self
-    b.translatesAutoresizingMaskIntoConstraints = false
-    bantKutu.addSubview(b)
-    NSLayoutConstraint.activate([
-      b.centerXAnchor.constraint(equalTo: bantKutu.centerXAnchor),
-      b.topAnchor.constraint(equalTo: bantKutu.topAnchor),
-    ])
-    bant = b
-    b.load(Request())
   }
   private func loadInter() {
     guard adsStarted, inter == nil, !interLoading else { return }
@@ -552,7 +514,7 @@ final class AppViewController: UIViewController {
     }
   }
   private func showInterstitial() {
-    guard let ad = inter, presentedViewController == nil else { loadInter(); js("window.reklamBitti&&reklamBitti(0)"); return }
+    guard let ad = inter else { loadInter(); return }
     inter = nil
     ad.fullScreenContentDelegate = self
     ad.present(from: self)
@@ -560,19 +522,8 @@ final class AppViewController: UIViewController {
 }
 
 extension AppViewController: FullScreenContentDelegate {
-  func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) { loadInter(); js("window.reklamBitti&&reklamBitti(1)") }
-  func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) { loadInter(); js("window.reklamBitti&&reklamBitti(0)") }
-}
-
-extension AppViewController: BannerViewDelegate {
-  func bannerViewDidReceiveAd(_ b: BannerView) {
-    bantYukseklik.constant = b.adSize.size.height
-    view.layoutIfNeeded()
-  }
-  func bannerView(_ b: BannerView, didFailToReceiveAdWithError error: Error) {
-    // yüklenemezse 60 sn sonra yeniden dene (bu arada yer kaplamaz)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak b] in b?.load(Request()) }
-  }
+  func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) { loadInter() }
+  func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) { loadInter() }
 }
 
 extension AppViewController: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {

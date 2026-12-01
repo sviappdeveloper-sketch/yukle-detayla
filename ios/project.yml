@@ -63,7 +63,6 @@ targets:
         NSPhotoLibraryAddUsageDescription: Paylaştığın soru görselini fotoğraflarına kaydedebilmen için kullanılır.
         GADApplicationIdentifier: $(YD_ADMOB_APP_ID)
         YDAdInterstitial: $(YD_AD_INTERSTITIAL)
-        YDAdBanner: $(YD_AD_BANNER)
         NSUserTrackingUsageDescription: Reklamları sana daha uygun hale getirmek için kullanılır. İzin vermesen de uygulamanın tamamını kullanabilirsin.
         SKAdNetworkItems:
           - SKAdNetworkIdentifier: cstr6suwn9.skadnetwork
