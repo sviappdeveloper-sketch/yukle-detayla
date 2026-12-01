@@ -8,7 +8,7 @@ if (file('google-services.json').exists()) {
 def ADMOB_APP_ID = 'ca-app-pub-5425620592844224~1168197611'
 def ADMOB_INTERSTITIAL_ID = 'ca-app-pub-5425620592844224/4915870939'
 // Alt bant (banner) reklam birimi; boşsa alt bant gösterilmez
-def ADMOB_BANNER_ID = 'ca-app-pub-5425620592844224/4824118006'
+def ADMOB_BANNER_ID = ''
 
 android {
   namespace 'com.mobihome.yukledetayla'

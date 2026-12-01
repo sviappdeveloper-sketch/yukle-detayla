@@ -10,4 +10,4 @@ GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.934726019565-e87pk6kvsbtv
 YD_ADMOB_APP_ID = ca-app-pub-5425620592844224~4153006496
 YD_AD_INTERSTITIAL = ca-app-pub-5425620592844224/9757134071
 // Alt bant (banner) reklam birimi; boşsa alt bant gösterilmez
-YD_AD_BANNER = ca-app-pub-5425620592844224/9944135634
+YD_AD_BANNER = 
