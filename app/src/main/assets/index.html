@@ -583,6 +583,7 @@ async function generate(doc, label, work){
   if(!(await needAi())){ toast('Yapay zekâ bağlantısı yok.'); return false; }
   const g = { label, ctrl:new AbortController(), wait:'' };
   GEN[doc.id] = g; softRender();
+  reklam();   // yeni özet / test üretimi arka planda başlar
   const wait = s => { g.wait = s ? `Yoğunluk var, ${s} sn sonra tekrar denenecek…` : ''; softRender(); };
   try{
     const src = await getSrc(doc);
@@ -840,6 +841,23 @@ function jobView(job){
     </div>
   </div>`;
 }
+// ---- Reklamlar (yalnız uygulamada; tarayıcıda hiçbir şey yapmaz) ----
+// Altta her zaman alt bant (banner) reklam durur (yerel taraf gösterir). Tam ekran reklam YALNIZCA:
+// belge oluşturulurken, var olan belgeye yeni özet/test üretilirken ve PDF/görsel paylaşılırken.
+// İki tam ekran reklam arasında en az 30 sn olur. Yerel taraf sonra window.reklamBitti(1|0) çağırır.
+const REK = {son:0, bek:null, t:0, ARA:30000};
+function reklam(sonra){
+  const f = typeof sonra==='function' ? sonra : null;
+  try{
+    const simdi = Date.now();
+    if(!(NATIVE && NATIVE.showInterstitial) || simdi-REK.son < REK.ARA){ if(f) f(); return; }
+    REK.son = simdi;
+    if(f){ reklamBitti(-1); REK.bek = f; REK.t = setTimeout(()=>reklamBitti(-1), 120000); NATIVE.showInterstitial(); return; }
+    setTimeout(()=>{ try{ NATIVE.showInterstitial(); }catch(e){} }, 400);
+  }catch(e){ if(f) f(); }
+}
+function reklamBitti(g){ clearTimeout(REK.t); if(g===0||g==='0') REK.son=0; const f=REK.bek; REK.bek=null; if(f) try{ f(); }catch(e){} }
+window.reklamBitti = reklamBitti;
 function renderJobIfVisible(){ if(cur() && cur().view==='upload') render(); }
 
 async function startCreate(){
@@ -854,7 +872,7 @@ async function startCreate(){
   JOB.active = job; pending = null;
   render();
   // Reklam: üretim arka planda başlar
-  try{ if(NATIVE && NATIVE.showInterstitial) NATIVE.showInterstitial(); }catch(e){}
+  reklam();
   try{
     steps[0].st='run'; renderJobIfVisible();
     let src;
@@ -1208,7 +1226,9 @@ async function questionImage(q, d){
   return c.toDataURL('image/png');
 }
 function shareText(extra){ return `${extra?extra+'\n\n':''}📚 ${APP_NAME} — PDF'ini yükle, özetini oku, testlerle çalış.\n📲 İndir: ${LINKS.web}`; }
-async function doShare({text, image, title, file}){
+// PDF ve görsel paylaşımında önce tam ekran reklam, kapanınca paylaş menüsü (düz metin paylaşımında reklam yok)
+function doShare(o){ if(o && (o.file || o.image)) return reklam(()=>doShareNow(o)); return doShareNow(o||{}); }
+async function doShareNow({text, image, title, file}){
   if(file){
     if(NATIVE && NATIVE.shareFile){ NATIVE.shareFile(await blobToB64(file.blob), file.mime, file.name, text||''); return; }
     try{

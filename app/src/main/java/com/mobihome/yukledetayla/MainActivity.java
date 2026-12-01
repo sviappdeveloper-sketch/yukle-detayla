@@ -17,6 +17,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.view.Gravity;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
@@ -31,6 +34,9 @@ import androidx.credentials.exceptions.GetCredentialException;
 
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdListener;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
@@ -68,6 +74,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraUri;
     private InterstitialAd interstitial;
+    private FrameLayout bantKutu;   // alt bant (banner) reklam alanı, hep en altta
+    private AdView bant;
+    private boolean bantVar;   // bant reklam yüklendi mi
     private final Executor bg = Executors.newSingleThreadExecutor();
     private boolean pendingDelete = false;
     private boolean adsStarted = false;
@@ -79,7 +88,21 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        setContentView(web);
+        // Sayfa üstte, alt bant reklam en altta (reklam yüklenene kadar yer kaplamaz).
+        LinearLayout kok = new LinearLayout(this);
+        kok.setOrientation(LinearLayout.VERTICAL);
+        kok.setBackgroundColor(getResources().getColor(R.color.bg, getTheme()));
+        kok.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        bantKutu = new FrameLayout(this);
+        bantKutu.setBackgroundColor(getResources().getColor(R.color.bg, getTheme()));
+        kok.addView(bantKutu, new LinearLayout.LayoutParams(-1, -2));
+        if (android.os.Build.VERSION.SDK_INT >= 35) kok.setOnApplyWindowInsetsListener((v, ins) -> {
+            // Android 15+ kenardan kenara çizer: bant, alt gezinme çubuğunun üstünde dursun
+            android.graphics.Insets i = ins.getInsets(android.view.WindowInsets.Type.systemBars());
+            bantKutu.setPadding(0, 0, 0, bantVar ? i.bottom : 0);
+            return ins;
+        });
+        setContentView(kok);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -381,7 +404,7 @@ public class MainActivity extends Activity {
             if (adsStarted) return;
             if (consent != null && !consent.canRequestAds()) return;
             adsStarted = true;
-            try { MobileAds.initialize(this, status -> loadInterstitial()); } catch (Throwable ignored) {}
+            try { MobileAds.initialize(this, status -> { loadInterstitial(); loadBant(); }); } catch (Throwable ignored) {}
         });
     }
 
@@ -397,16 +420,39 @@ public class MainActivity extends Activity {
         });
     }
 
+    // Tam ekran reklam yalnızca sayfa isteyince (belge oluşturma, yeni özet/test üretme, PDF/görsel paylaşma).
+    // Sonra sayfaya reklamBitti(1|0) bildirilir: 1 = gösterildi ve kapandı, 0 = hazır reklam yoktu.
     private void showInterstitial() {
         runOnUiThread(() -> {
-            if (interstitial == null) { loadInterstitial(); return; }
+            if (interstitial == null) { loadInterstitial(); js("window.reklamBitti&&reklamBitti(0)"); return; }
             InterstitialAd ad = interstitial;
             interstitial = null;
             ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-                @Override public void onAdDismissedFullScreenContent() { loadInterstitial(); }
-                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError e) { loadInterstitial(); }
+                @Override public void onAdDismissedFullScreenContent() { loadInterstitial(); js("window.reklamBitti&&reklamBitti(1)"); }
+                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError e) { loadInterstitial(); js("window.reklamBitti&&reklamBitti(0)"); }
             });
             ad.show(this);
+        });
+    }
+
+    // Alt bant: ekran genişliğine uyan (anchored adaptive) banner, uygulama açık olduğu sürece hep görünür
+    private void loadBant() {
+        runOnUiThread(() -> {
+            if (bant != null || isFinishing() || BuildConfig.ADMOB_BANNER_ID.isEmpty()) return;
+            try {
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                bant = new AdView(this);
+                bant.setAdUnitId(BuildConfig.ADMOB_BANNER_ID);
+                bant.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, (int) (dm.widthPixels / dm.density)));
+                bant.setAdListener(new AdListener() {
+                    @Override public void onAdLoaded() { bantVar = true; bantKutu.requestApplyInsets(); }
+                    @Override public void onAdFailedToLoad(@NonNull LoadAdError e) {
+                        web.postDelayed(() -> { if (bant != null && !isFinishing()) bant.loadAd(new AdRequest.Builder().build()); }, 60000);
+                    }
+                });
+                bantKutu.addView(bant, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
+                bant.loadAd(new AdRequest.Builder().build());
+            } catch (Throwable ignored) {}
         });
     }
 
@@ -618,8 +664,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (bant != null) bant.pause();
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        if (bant != null) bant.resume();
         if (pageLoaded) sendNotif();   // kullanıcı ayarlardan izni değiştirip döndüyse
     }
 
