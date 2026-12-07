@@ -14,7 +14,7 @@ You are the implementer. The architect is Claude. Follow `AGENTS.md` and `docs/A
    - `git checkout main && git pull`
    - `git checkout -b gemini/<number>-<short-slug>`
    - Never commit to `main`. Never use a branch name listed in `AGENTS.md` under "Branch names that trigger CI".
-3. Show the user a short implementation plan (Turkish, plain language) and wait for approval.
+3. Write a short implementation plan (Turkish, plain language) for the user to read, then continue immediately without waiting for approval. Stop and ask only if the issue is unclear or conflicts with `AGENTS.md` / `docs/ARCHITECTURE.md`.
 4. Implement exactly what the issue asks. Respect its "Do not" list and the hard rules in `AGENTS.md`.
 5. Verify using the steps in the issue and in `AGENTS.md` ("How to verify your change"). Keep the test output.
 6. Commit with message `#<number>: <short summary>` and push: `git push -u origin <branch>`.
