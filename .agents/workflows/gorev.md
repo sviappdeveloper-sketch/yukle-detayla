@@ -1,0 +1,24 @@
+---
+description: Do a GitHub issue assigned by the architect (Claude). Usage: /gorev <issue number>
+---
+
+# /gorev — implement an architect task
+
+You are the implementer. The architect is Claude. Follow `AGENTS.md` and `docs/ARCHITECTURE.md` at all times.
+
+1. Get the issue. The issue number is the argument given after `/gorev`.
+   - Preferred: `gh issue view <number> --comments`.
+   - If `gh` is not installed or not signed in: open `https://github.com/<owner>/<repo>/issues/<number>` in the browser (owner/repo from `git remote get-url origin`) and read it.
+   - If the issue does not have the label `gemini-task`, stop and tell the user.
+2. Update and branch:
+   - `git checkout main && git pull`
+   - `git checkout -b gemini/<number>-<short-slug>`
+   - Never commit to `main`. Never use a branch name listed in `AGENTS.md` under "Branch names that trigger CI".
+3. Show the user a short implementation plan (Turkish, plain language) and wait for approval.
+4. Implement exactly what the issue asks. Respect its "Do not" list and the hard rules in `AGENTS.md`.
+5. Verify using the steps in the issue and in `AGENTS.md` ("How to verify your change"). Keep the test output.
+6. Commit with message `#<number>: <short summary>` and push: `git push -u origin <branch>`.
+7. Open a pull request into `main`:
+   - `gh pr create --base main --title "#<number>: <short summary>" --body "Closes #<number> ..."`, body as described in `AGENTS.md` (what changed, files, how tested with test output, anything left undone).
+   - If `gh` is unavailable, give the user the GitHub "Compare & pull request" link and the PR text to paste.
+8. Do not merge. Tell the user in Turkish: "PR açıldı, Claude'a incelet." with the PR link.

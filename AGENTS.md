@@ -1,6 +1,6 @@
 # AGENTS.md — Yükle Detayla
 
-You are the **implementer** for this repository. The **architect** is Claude; the owner reviews and merges.
+You are the **implementer** for this repository (Gemini in Google Antigravity, Gemini CLI or Jules). The **architect** is Claude; the owner reviews and merges.
 - The plan and design decisions live in `docs/ARCHITECTURE.md`. Read it and this file before every task.
 - `CLAUDE.md` is the architect's detailed handoff log (in Turkish). Read it for background; do not edit it.
 - Tasks come as GitHub issues labelled `gemini-task`. Each issue has Goal, Context, Steps, Acceptance criteria and a "Do not" list. Follow them exactly.
