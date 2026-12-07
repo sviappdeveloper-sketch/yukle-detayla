@@ -461,6 +461,10 @@ public class MainActivity extends Activity {
 
     // ===================== JavaScript köprüsü =====================
     private class Bridge {
+        // Sayfadaki JavaScript hataları Firebase Crashlytics'e (çökme olmayan hata olarak) gider
+        @JavascriptInterface public void logErr(String m) {
+            try { com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(new RuntimeException("JS: " + (m == null ? "" : m))); } catch (Throwable ignored) {}
+        }
         @JavascriptInterface public void signIn(String provider) {
             runOnUiThread(() -> { if ("apple".equals(provider)) signInApple(); else signInGoogle(); });
         }

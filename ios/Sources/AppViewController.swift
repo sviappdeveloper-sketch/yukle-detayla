@@ -5,6 +5,7 @@ import CryptoKit
 import AppTrackingTransparency
 import FirebaseCore
 import FirebaseAuth
+import FirebaseCrashlytics
 import GoogleSignIn
 import GoogleMobileAds
 import UserMessagingPlatform
@@ -88,6 +89,7 @@ final class AppViewController: UIViewController {
         getIdToken: function(i){ post({a:'idToken', i:String(i)}); },
         shareImage: function(b, t){ post({a:'shareImage', b:String(b), t:String(t||'')}); },
         shareText: function(t){ post({a:'shareText', t:String(t||'')}); },
+        logErr: function(m){ post({a:'logErr', m:String(m||'')}); },
         shareFile: function(b, m, n, t){ post({a:'shareFile', b:String(b), m:String(m||''), n:String(n||''), t:String(t||'')}); },
         setReminders: function(j){ post({a:'setReminders', j:String(j||'')}); },
         notifCheck: function(){ post({a:'notifCheck'}); },
@@ -112,6 +114,9 @@ final class AppViewController: UIViewController {
   // ---------------- köprü mesajları ----------------
   fileprivate func handle(_ body: [String: Any]) {
     switch body["a"] as? String ?? "" {
+    case "logErr":
+      let m = String((body["m"] as? String ?? "").prefix(900))
+      Crashlytics.crashlytics().record(error: NSError(domain: "JS", code: 1, userInfo: [NSLocalizedDescriptionKey: "JS: " + m]))
     case "signIn":
       pending = .signIn
       if (body["p"] as? String) == "apple" { startApple() } else { startGoogle() }
