@@ -65,7 +65,7 @@ def dis_grup():
         bi = call("GET", f"/apps/{APP_ID}/betaAppLocalizations")["data"]
         if not bi:
             call("POST", "/betaAppLocalizations", {"data": {"type": "betaAppLocalizations",
-                 "attributes": {"locale": "tr", "feedbackEmail": "sviapp.developer@gmail.com",
+                 "attributes": {"locale": "tr", "feedbackEmail": "iletisim@sviapp.com",
                                 "description": "PDF'ini yükle; özetini oku, testlerle çalış."},
                  "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}}, quiet=True)
     except urllib.error.HTTPError:

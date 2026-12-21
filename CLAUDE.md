@@ -45,6 +45,7 @@ GitHub: `sviappdeveloper-sketch/yukle-detayla` (herkese açık depo; APK'lar üc
 - 2026-11-19: 1.2 sürümü: PDF'de iki parmakla yakınlaştırma, PDF silme, Belgelerim, kısa/uzun/yeni özet, kısa/uzun/yeni test ve konulara göre test. App Store derlemesi GitHub Actions'a taşındı.
 
 ## Bekleyen işler / kontrol edilecekler
+- 21 Ara 2026: Kullanıcı isteği: destek/iletişim e-postası sviapp.developer@gmail.com yerine iletisim@sviapp.com. Değişiklik `claude/iletisim-eposta` dalında (main'e push derleme/mağaza akışlarını tetiklediği için ayrı dal). **Bir sonraki güncellemede bu dalı main'e al.** Yönetici kimliği olarak kullanılan e-posta listelerine dokunulmadı.
 - App Store 1.3.0 incelemede (1 Aralık gece). Apple yine ATT videosu isterse: kullanıcı TestFlight'tan temiz kurulumla açılıştaki izin penceresini ekran kaydına alıp göndersin, App Store Connect'te gönderimin mesajına cevap olarak eklenir.
 - 1.3 APK'sını (Actions #9) telefonda dene: bildirim izni, hatırlatmanın geldiği saat, bildirime dokununca açılış, geri tuşu ve çıkış onayı. Sonra Play Console'a AAB, App Store'a 1.3 gönder.
 - 1.2'nin App Store'daki inceleme ve yayın durumunu App Store Connect'ten kontrol et.
